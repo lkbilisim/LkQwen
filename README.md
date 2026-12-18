@@ -1,16 +1,31 @@
-# LkQwen
-D-Smart A8U
+# LK Qwen – Android Assistant 0.2.0
 
-## LK Qwen Android – 0.1.0 alpha
+LK Bilişim, bağımsız Android projesi. Mehir ve LodosKentHost ile bağlantısı yoktur.
 
-Yerel Qwen3.5-2B Q4_K_M, ARM64 llama.cpp motoru. Bu ilk sürüm henüz fiziksel Android cihazda test edilmemiştir.
+## Tasarım
+OpenJarvis'in yerel çıkarım / hafıza yaklaşımı ile Ultron'un sesli asistan / cihaz araçları yaklaşımından esinlenen Android'e özgü Java uygulaması. Bu iki masaüstü projesi doğrudan paketlenmemiştir. Python, Ollama, bulut AI API anahtarı, root veya Accessibility Service gerekmez.
 
-### APK
-[Actions](https://github.com/lkbilisim/LkQwen/actions) → LK Qwen Android APK → başarılı derleme → Artifacts → LKQwen-Android-ARM64 ZIP → APK.
+- Qwen3.5-2B Q4_K_M (1,28 GB), sabit model URL ve SHA-256; model bir kez indirilir veya GGUF aktarılır.
+- NDK ARM64 llama.cpp b12249; yalnızca loopback (127.0.0.1), oturuma özel API anahtarı. CPU, 2048 bağlam, 4 çıkarım iş parçacığı, 384 yanıt tokeni; GPU kapalı.
+- Yerel sohbet, en son 100 mesaj ve açıkça kaydedilen 50 not. Son notların 500 karakterlik bağlamı modele verilir.
+- Qwen görev planlayıcı: `Görev: YouTube'u açabilir misin?` gibi doğal dilde istekleri tek bir izinli araç komutuna dönüştürür. Öneri kullanıcıya gösterilir ve ayrıca onay alınır.
+- Doğrudan kullanıcı komutlarına göre çalışan hata toleranslı telefon araçları; model çıktısı doğrudan çalıştırılmaz; planlanan araçlar izin listesine ve kullanıcı onayına tabidir.
+- Android 12+ cihazlarda destek varsa mikrofon üzerinden cihaz içi Türkçe ses tanıma; buluta geri dönüş yok. Ses paketi yoksa yazılı sohbet.
+- İsteğe bağlı Android çevrimdışı Türkçe metin okuma (uygun ses cihazda kurulu olmalı).
+- Text dosyası seçicisi ile ilk 2000 karakteri kullanıcı onayından önce sohbet alanına alıp özetleme.
+- Telefon/RAM/pil bilgisi, tarih/saat, uygulama açma, ayarlara geçme, web araması ve saat uygulamasında zamanlayıcı. Dış uygulama açan işlemler kullanıcı onayı ister. Web araması yalnızca tarayıcıya yönlendirir, web içeriğini model henüz okumaz.
+- Bu prototipte arka planda sesle uyandırma, bağımsız browser agent, tam cihaz kontrolü, kamera analizi, çok ajanlı otomasyon ve bildirim tabanlı görev izleyicisi yoktur.
 
-Model APK içinde değildir. İlk kurulumda uygulamadan yaklaşık 1,28 GB GGUF indirilebilir (SHA-256 doğrulamalı) veya mevcut GGUF içe aktarılabilir. Sohbetler cihaza özel alanda tutulur. Model çalışırken yalnızca 127.0.0.1 üzerinde, oturuma özel anahtar ile yerel motor kullanılır; dışarıya sohbet gönderilmez.
+## Deneme
+`yardım`, `telefon durumu`, `saat kaç`, `YouTube aç`, `ayarlar aç`, `web ara: Bursa hava durumu`, `5 dakika zamanlayıcı`, `hatırla: Favori renk mavi`, `notlarım`.
 
-İlk profil: 2048 bağlam, 4 CPU iş parçacığı, 384 yanıt tokeni. Ses, telefon otomasyonu, gerçek kurumsal logo, gelişmiş kalıcı hafıza ve kararlı sürüm imzalama henüz eklenmedi. CI debug APK imzaları farklı derlemelerde değişebilir; güncelleme için sabit özel imza anahtarı gerekir.
+Araçlar model olmadan da çalışır. İlk sohbet öncesi model indirilmelidir. POCO M4 Pro (6 GB fiziksel RAM, Android 13, ARM64) ilk hedef profildir; fiziksel cihazda henüz yükleme ve hız testi yapılmadı.
 
-Motor: [llama.cpp b12249](https://github.com/ggml-org/llama.cpp/releases/tag/b12249) (MIT).
-Model: [Unsloth Qwen3.5-2B GGUF](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF), Qwen model lisansı için model deposuna bakın.
+## APK
+[Releases](https://github.com/lkbilisim/LkQwen/releases) → v0.2.0-assistant → LKQwen-0.2.0-assistant.apk. Ayrıca [Actions](https://github.com/lkbilisim/LkQwen/actions) başarılı derlemelerinin LKQwen-Assistant-Android-ARM64 çıktısında APK ve SHA256SUMS.txt.
+
+Debug imzaları derlemeler arasında değişebilir. Mevcut APK üzerinde güncelleme imza uyuşmazlığı verirse önce sohbet/not ve model dosyasını koruma ihtiyacını değerlendirin; kaldırınca uygulama özel verileri silinir. Kalıcı yayın anahtarı ayrı yapılandırılmalıdır. Model kurulum APK'sına gömülmemiştir.
+
+Motor: [llama.cpp b12249](https://github.com/ggml-org/llama.cpp/releases/tag/b12249) (MIT; motorun lisansı APK varlıklarında).
+Model: [Unsloth Qwen3.5-2B GGUF](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF); model deposunun lisans koşulları geçerlidir.
+Tasarım referansları: [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), [Ultron Assistant](https://github.com/Shae1234567/ultron-assistant). Bu projelerden kaynak dosya kopyalanmadı.
