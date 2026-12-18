@@ -7,6 +7,14 @@ import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.View;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.os.Build;
+import android.content.Context;
+import android.view.inputmethod.InputMethodManager;
+import android.text.InputType;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.*;
 import android.net.Uri;
 import org.json.*;
@@ -30,109 +38,263 @@ public class MainActivity extends Activity {
     private File model;
     private static final String MODEL_NAME = "Qwen3.5 2B Q6_K";
     private volatile String installedModelName;
-    private TextView status, transcript;
+    private TextView status, modelTitle, modelSubtitle, notesBody;
     private EditText prompt;
     private ScrollView scroll;
-    private Button download, importModel, send, stop, clear, mic, voice, doc;
+    private TextView download, importModel, clear, voice;
+    private View send, stop, mic, doc;
+    private LinearLayout messages;
+    private View welcome;
+    private TextView partialBody;
+    private View partialBubble;
+    private ProgressBar modelProgress;
+    private FrameLayout pageHost;
+    private final View[] pages=new View[4];
+    private final Skin.Glyph[] navIcons=new Skin.Glyph[4];
+    private final TextView[] navLabels=new TextView[4];
+    private final View[] navMarks=new View[4];
+    private int selectedPage=0, historyRevision=0, displayedRevision=-1;
     private MobileAssistant assistant;
     private boolean busy;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        // A new file avoids accidentally starting the legacy Q4 model after an update.
         model = new File(getFilesDir(), "model-q6-v1.gguf");
         installedModelName = getPreferences(0).getString("installedModelNameQ6", "GGUF modeli");
-        getWindow().setStatusBarColor(0xff10221d);
-        getWindow().setNavigationBarColor(0xff10221d);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(12), dp(14), dp(8));
-        root.setBackgroundColor(0xff10221d);
-        TextView title = new TextView(this);
-        title.setText("LK Qwen • Asistan");
-        title.setTextSize(28);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setTextColor(0xff40d695);
-        root.addView(title);
-        status = new TextView(this);
-        status.setTextColor(0xffc8d8cf);
-        status.setPadding(0,dp(6),0,dp(6));
-        root.addView(status);
-        LinearLayout tools = new LinearLayout(this);
-        download = button("Q6 indir");
-        importModel = button("GGUF seç");
-        clear = button("Temizle");
-        tools.addView(download,new LinearLayout.LayoutParams(0,-2,1));
-        tools.addView(importModel,new LinearLayout.LayoutParams(0,-2,1));
-        tools.addView(clear,new LinearLayout.LayoutParams(0,-2,1));
-        root.addView(tools);
-        LinearLayout assistantTools=new LinearLayout(this);
-        mic=button("Mikrofon");
-        voice=button("Ses: kapalı");
-        doc=button("Metin dosyası");
-        assistantTools.addView(mic,new LinearLayout.LayoutParams(0,-2,1));
-        assistantTools.addView(voice,new LinearLayout.LayoutParams(0,-2,1));
-        assistantTools.addView(doc,new LinearLayout.LayoutParams(0,-2,1));
-        root.addView(assistantTools);
-        Button help=button("Asistan araçları");
-        root.addView(help);
-        scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        transcript = new TextView(this);
-        transcript.setTextSize(16);
-        transcript.setTextColor(Color.WHITE);
-        transcript.setTextIsSelectable(true);
-        transcript.setPadding(dp(8),dp(12),dp(8),dp(12));
-        scroll.addView(transcript);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        prompt = new EditText(this);
-        prompt.setHint("Mesajını yaz...");
-        prompt.setTextColor(Color.WHITE);
-        prompt.setHintTextColor(0xffa9bdb3);
-        prompt.setMaxLines(5);
-        root.addView(prompt);
-        LinearLayout actions = new LinearLayout(this);
-        send = button("Gönder");
-        stop = button("Durdur");
-        actions.addView(send,new LinearLayout.LayoutParams(0,-2,2));
-        actions.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
-        root.addView(actions);
-        setContentView(root);
+        getWindow().setStatusBarColor(Skin.BG);
+        getWindow().setNavigationBarColor(Skin.NAV);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
+        try {
+            JSONArray old=new JSONArray(getPreferences(0).getString("history","[]"));
+            for(int i=0;i<old.length();i++)history.put(old.getJSONObject(i));
+        }catch(Exception ignored){}
+        buildInterface();
         assistant=new MobileAssistant(this, message->status.setText(message));
         updateVoiceButton();
-        mic.setOnClickListener(v -> startMic());
-        voice.setOnClickListener(v -> {assistant.toggleSpeech();updateVoiceButton();});
-        doc.setOnClickListener(v -> {
-            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE);
-            startActivityForResult(i,8);
-        });
-        help.setOnClickListener(v -> assistant.handle("yardım", message->
-            new AlertDialog.Builder(this).setTitle("LK Qwen araçları").setMessage(message).setPositiveButton("Tamam",null).show()));
-        try {
-            JSONArray old = new JSONArray(getPreferences(0).getString("history","[]"));
-            for(int i=0;i<old.length();i++) history.put(old.getJSONObject(i));
-        } catch(Exception ignored) {}
-        render("");
-        idle();
-        download.setOnClickListener(v -> new AlertDialog.Builder(this)
-            .setTitle(MODEL_NAME).setMessage("Yaklaşık 1,57 GB Q6_K model internetten bir kez indirilir ve SHA-256 ile doğrulanır. Wi-Fi önerilir. Mevcut etkin model varsa değiştirilir.")
-            .setNegativeButton("Vazgeç",null).setPositiveButton("İndir",(d,w)-> startDownload()).show());
-        importModel.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
-            startActivityForResult(i,7);
-        });
-        clear.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Sohbeti sil?")
-            .setNegativeButton("Vazgeç",null).setPositiveButton("Sil",(d,w)->{
-                while(history.length()>0) history.remove(history.length()-1);
-                persist(); render("");
-            }).show());
-        send.setOnClickListener(v -> sendMessage());
-        stop.setOnClickListener(v -> { cancel(); status.setText("Durduruluyor..."); });
+        showPage(0);render("");idle();
     }
-    private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
-    private Button button(String text) { Button b=new Button(this); b.setText(text); b.setAllCaps(false); return b; }
-    private void updateVoiceButton(){voice.setText(assistant.speechEnabled()?"Ses: açık":"Ses: kapalı");}
+    private int dp(int n){return Skin.dp(this,n);}
+    private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
+    private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.HORIZONTAL);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
+    private TextView label(String text,float size,int color,boolean bold){return Skin.text(this,text,size,color,bold);}
+    private LinearLayout.LayoutParams lp(int width,int height){return new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height));}
+    private void gap(LinearLayout parent,int amount){View v=new View(this);parent.addView(v,lp(parent.getOrientation()==LinearLayout.VERTICAL?1:amount,parent.getOrientation()==LinearLayout.VERTICAL?amount:1));}
+    private void divider(LinearLayout parent,int color,int height){
+        View v=new View(this);v.setBackgroundColor(color);parent.addView(v,lp(-1,height));
+    }
+    private void pad(View view,int l,int t,int r,int b){view.setPadding(dp(l),dp(t),dp(r),dp(b));}
+    private Skin.Glyph glyph(String type,int color,float size){return new Skin.Glyph(this,type,color).size(size);}
+    private Skin.Glyph iconControl(String type,int color,float size,String description,boolean filled,Runnable action){
+        Skin.Glyph v=glyph(type,color,size);
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);v.setContentDescription(description);
+        v.setFocusable(true);v.setClickable(true);
+        v.setBackground(Skin.ripple(this,filled?Skin.gradient(this,0xff0799ff,0xff0758f0,100,0xff1d94ff):Skin.shape(this,0x00101b2d,100,0),100));
+        v.setOnClickListener(x->action.run());return v;
+    }
+    private TextView action(String text,boolean primary,Runnable run){TextView t=Skin.action(this,text,primary);t.setOnClickListener(v->run.run());return t;}
+    private ImageView artwork(int resource){ImageView i=new ImageView(this);i.setImageResource(resource);i.setScaleType(ImageView.ScaleType.FIT_CENTER);i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);return i;}
+    private void buildInterface(){
+        LinearLayout root=column();
+        root.setBackground(Skin.gradient(this,0xff081321,0xff050d1b,0,0));
+        // Android 15 draws edge-to-edge for target 35; older devices retain normal system bar insets.
+        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());
+            v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));return insets;
+        });
+        LinearLayout header=row();pad(header,16,10,16,12);
+        ImageView logo=artwork(R.drawable.lk_wordmark);header.addView(logo,lp(45,39));gap(header,11);
+        View line=new View(this);line.setBackgroundColor(Skin.LINE);header.addView(line,lp(1,32));gap(header,11);
+        LinearLayout brand=column();brand.addView(label("LK Qwen",22,Skin.WHITE,true),lp(-1,-2));gap(brand,3);
+        brand.addView(label("Yerel asistan",13,Skin.MUTED,false),lp(-1,-2));
+        header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        Skin.Glyph gear=iconControl("gear",Skin.WHITE,23,"Ayarlar",false,()->showPage(3));
+        gear.setBackground(Skin.ripple(this,Skin.shape(this,Skin.PANEL,60,Skin.LINE),60));
+        header.addView(gear,lp(42,42));root.addView(header,lp(-1,-2));
+        pageHost=new FrameLayout(this);root.addView(pageHost,new LinearLayout.LayoutParams(-1,0,1));
+        pages[0]=buildChat();pages[1]=buildTools();pages[2]=buildMemory();pages[3]=buildSettings();
+        for(View page:pages){pageHost.addView(page,new FrameLayout.LayoutParams(-1,-1));page.setVisibility(View.GONE);}
+        View sep=new View(this);sep.setBackgroundColor(0xff1e344c);root.addView(sep,lp(-1,1));
+        LinearLayout nav=row();nav.setGravity(Gravity.CENTER);nav.setBackgroundColor(Skin.NAV);pad(nav,7,6,7,3);
+        String[] navText={"Sohbet","Araçlar","Hafıza","Ayarlar"};
+        String[] navGlyph={"chat","tools","layers","gear"};
+        for(int i=0;i<4;i++){
+            final int index=i;LinearLayout item=column();item.setGravity(Gravity.CENTER);
+            item.setBackground(Skin.ripple(this,Skin.shape(this,0x00000000,10,0),10));item.setClickable(true);item.setFocusable(true);
+            item.setContentDescription(navText[i]);
+            navIcons[i]=glyph(navGlyph[i],Skin.MUTED,25);item.addView(navIcons[i],lp(36,29));gap(item,2);
+            navLabels[i]=label(navText[i],12,Skin.MUTED,false);navLabels[i].setGravity(Gravity.CENTER);item.addView(navLabels[i],lp(-1,-2));gap(item,7);
+            navMarks[i]=new View(this);navMarks[i].setBackground(Skin.shape(this,Skin.CYAN,3,0));item.addView(navMarks[i],lp(42,3));
+            item.setOnClickListener(v->showPage(index));
+            nav.addView(item,new LinearLayout.LayoutParams(0,dp(60),1));
+        }
+        root.addView(nav,lp(-1,-2));
+        setContentView(root);
+    }
+    private LinearLayout buildChat(){
+        LinearLayout chat=column();pad(chat,12,0,12,10);
+        LinearLayout modelPanel=column();pad(modelPanel,11,11,11,11);
+        modelPanel.setBackground(Skin.gradient(this,0xff102335,0xff0b1929,17,Skin.LINE));
+        LinearLayout modelRow=row();
+        Skin.Glyph layers=glyph("layers",0xff83d9fa,28);layers.setBackground(Skin.shape(this,0xff152a42,11,0xff355271));
+        modelRow.addView(layers,lp(43,45));gap(modelRow,8);
+        View line=new View(this);line.setBackgroundColor(Skin.LINE);modelRow.addView(line,lp(1,45));gap(modelRow,9);
+        LinearLayout modelInfo=column();
+        modelTitle=label("Qwen3.5 2B",16,Skin.WHITE,true);modelInfo.addView(modelTitle,lp(-1,-2));gap(modelInfo,4);
+        modelSubtitle=label("Q6_K  •  1,57 GB",12,Skin.MUTED,false);modelInfo.addView(modelSubtitle,lp(-1,-2));gap(modelInfo,5);
+        LinearLayout modelState=row();Skin.Glyph info=glyph("info",Skin.MUTED,14);modelState.addView(info,lp(17,17));gap(modelState,3);
+        status=label("Model kurulmadı",11,Skin.MUTED,false);status.setMaxLines(3);
+        status.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Model durumu").setMessage(status.getText()).setPositiveButton("Tamam",null).show());
+        modelState.addView(status,new LinearLayout.LayoutParams(0,-2,1));modelInfo.addView(modelState,lp(-1,-2));
+        modelRow.addView(modelInfo,new LinearLayout.LayoutParams(0,-2,1));gap(modelRow,7);
+        View split=new View(this);split.setBackgroundColor(Skin.LINE);modelRow.addView(split,lp(1,50));gap(modelRow,8);
+        LinearLayout modelActions=column();download=action("Modeli indir",true,()->confirmDownload());
+        download.setTextSize(12);pad(download,4,7,4,7);download.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_download_white,0,0,0);download.setCompoundDrawablePadding(dp(3));
+        modelActions.addView(download,lp(-1,34));gap(modelActions,5);
+        importModel=action("GGUF seç",false,()->pickModel());modelActions.addView(importModel,lp(-1,30));
+        modelRow.addView(modelActions,lp(100,-2));
+        modelPanel.addView(modelRow,lp(-1,-2));
+        modelProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        modelProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Skin.CYAN));
+        modelProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Skin.CYAN));
+        LinearLayout.LayoutParams progressParams=lp(-1,4);progressParams.topMargin=dp(10);modelPanel.addView(modelProgress,progressParams);modelProgress.setVisibility(View.GONE);
+        chat.addView(modelPanel,lp(-1,-2));gap(chat,6);
+        scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
+        FrameLayout viewport=new FrameLayout(this);
+        welcome=buildWelcome();FrameLayout.LayoutParams welcomeLp=new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER);
+        viewport.addView(welcome,welcomeLp);
+        messages=column();pad(messages,2,9,2,10);messages.setVisibility(View.GONE);
+        viewport.addView(messages,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        scroll.addView(viewport,new ScrollView.LayoutParams(-1,-2));
+        chat.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        gap(chat,5);
+        chat.addView(buildComposer(),lp(-1,-2));
+        return chat;
+    }
+    private View buildWelcome(){
+        LinearLayout v=column();v.setGravity(Gravity.CENTER);pad(v,0,18,0,22);
+        ImageView orb=artwork(R.drawable.lk_orb);v.addView(orb,lp(132,120));gap(v,4);
+        TextView greeting=label("Merhaba, LodosKent.",23,Skin.WHITE,true);greeting.setGravity(Gravity.CENTER);
+        v.addView(greeting,lp(-1,-2));gap(v,7);
+        TextView subtitle=label("Bugün sana nasıl yardımcı olabilirim?",14,Skin.MUTED,false);subtitle.setGravity(Gravity.CENTER);
+        v.addView(subtitle,lp(-1,-2));gap(v,25);
+        LinearLayout suggestions=row();String[] titles={"Telefon durumu","Notlarım","Görev planla"};
+        String[] icons={"phone","notes","task"};
+        for(int i=0;i<titles.length;i++){
+            final int index=i;LinearLayout card=column();card.setGravity(Gravity.CENTER);pad(card,3,9,3,9);
+            card.setBackground(Skin.ripple(this,Skin.gradient(this,0xff102335,0xff0c1929,15,Skin.LINE),15));
+            card.setClickable(true);card.setFocusable(true);card.setContentDescription(titles[i]);
+            card.addView(glyph(icons[i],Skin.CYAN,29),lp(33,34));gap(card,9);
+            TextView t=label(titles[i],11.5f,Skin.WHITE,true);t.setGravity(Gravity.CENTER);t.setMaxLines(2);card.addView(t,lp(-1,-2));
+            LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(0,dp(79),1);if(i>0)cardLp.leftMargin=dp(7);
+            suggestions.addView(card,cardLp);card.setOnClickListener(x->{if(index==0)quickCommand("telefon durumu");else if(index==1)showPage(2);else prefill("Görev: ");});
+        }
+        v.addView(suggestions,lp(-1,-2));return v;
+    }
+    private View buildComposer(){
+        LinearLayout bar=row();bar.setGravity(Gravity.CENTER_VERTICAL);pad(bar,5,5,5,5);
+        bar.setBackground(Skin.gradient(this,0xff102335,0xff0b1929,19,Skin.LINE));
+        doc=iconControl("attachment",Skin.MUTED,24,"Metin dosyası seç",false,()->pickDocument());
+        bar.addView(doc,lp(38,44));View sep=new View(this);sep.setBackgroundColor(Skin.LINE);bar.addView(sep,lp(1,25));
+        prompt=new EditText(this);prompt.setTextColor(Skin.WHITE);prompt.setHintTextColor(0xff8498b5);prompt.setTextSize(15);
+        prompt.setBackground(null);prompt.setHint("Mesajını yaz...");prompt.setMaxLines(4);prompt.setMinHeight(dp(44));
+        prompt.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        pad(prompt,10,9,3,9);bar.addView(prompt,new LinearLayout.LayoutParams(0,-2,1));
+        mic=iconControl("mic",Skin.WHITE,24,"Mikrofon",false,()->startMic());bar.addView(mic,lp(38,44));
+        View divider=new View(this);divider.setBackgroundColor(Skin.LINE);bar.addView(divider,lp(1,25));gap(bar,5);
+        FrameLayout sendHost=new FrameLayout(this);send=iconControl("send",Skin.WHITE,22,"Gönder",true,()->sendMessage());
+        stop=iconControl("stop",Skin.WHITE,21,"İşlemi durdur",true,()->{cancel();status.setText("Durduruluyor...");});
+        sendHost.addView(send,new FrameLayout.LayoutParams(-1,-1));sendHost.addView(stop,new FrameLayout.LayoutParams(-1,-1));stop.setVisibility(View.GONE);
+        bar.addView(sendHost,lp(43,43));return bar;
+    }
+    private ScrollView detailScroll(LinearLayout content){
+        ScrollView v=new ScrollView(this);v.setFillViewport(true);v.setVerticalScrollBarEnabled(false);
+        pad(content,14,6,14,18);v.addView(content,new ScrollView.LayoutParams(-1,-2));return v;
+    }
+    private void section(LinearLayout page,String title,String sub){
+        page.addView(label(title,25,Skin.WHITE,true),lp(-1,-2));if(!sub.isEmpty()){gap(page,6);TextView t=label(sub,13,Skin.MUTED,false);t.setLineSpacing(dp(2),1);page.addView(t,lp(-1,-2));}gap(page,18);
+    }
+    private void detailRow(LinearLayout group,String icon,String title,String sub,Runnable run){
+        LinearLayout root=row();pad(root,12,12,12,12);
+        root.setBackground(Skin.ripple(this,Skin.gradient(this,0xff102235,0xff0c1929,15,Skin.LINE),15));
+        root.setFocusable(true);root.setClickable(true);root.setContentDescription(title+", "+sub);
+        Skin.Glyph g=glyph(icon,Skin.CYAN,24);g.setBackground(Skin.shape(this,0xff19304a,10,0));root.addView(g,lp(43,43));gap(root,12);
+        LinearLayout words=column();words.addView(label(title,15,Skin.WHITE,true),lp(-1,-2));gap(words,4);
+        TextView description=label(sub,12,Skin.MUTED,false);description.setLineSpacing(dp(2),1);words.addView(description,lp(-1,-2));
+        root.addView(words,new LinearLayout.LayoutParams(0,-2,1));gap(root,6);root.addView(glyph("chevron",Skin.MUTED,17),lp(20,26));
+        root.setOnClickListener(v->{if(!busy)run.run();else Toast.makeText(this,"Bir işlem devam ediyor.",Toast.LENGTH_SHORT).show();});
+        LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(9);group.addView(root,item);
+    }
+    private View buildTools(){
+        LinearLayout v=column();section(v,"Araçlar","Telefonunda yerel olarak çalışabilen asistan komutları.");
+        detailRow(v,"phone","Telefon durumu","Pil, RAM ve boş depolama alanı",()->quickCommand("telefon durumu"));
+        detailRow(v,"task","Görev planla","Qwen ile doğal dilde görev önerisi",()->prefill("Görev: "));
+        detailRow(v,"apps","Uygulama aç","Yüklü uygulamanın adını gir",()->prefill("Uygulama aç: "));
+        detailRow(v,"clock","Saat ve tarih","Güncel yerel saat bilgisi",()->quickCommand("saat kaç"));
+        detailRow(v,"clock","Zamanlayıcı","Dakika cinsinden süre ayarla",()->prefill("5 dakika zamanlayıcı"));
+        detailRow(v,"wifi","Wi-Fi ayarları","Android Wi-Fi ayarlarına geç",()->quickCommand("Wi-Fi ayarları"));
+        detailRow(v,"bluetooth","Bluetooth ayarları","Android bağlantı ayarlarına geç",()->quickCommand("Bluetooth ayarları"));
+        detailRow(v,"search","Web ara","Aramayı tarayıcıda aç",()->prefill("Web ara: "));
+        detailRow(v,"attachment","Metin dosyası","Metni sohbet alanına aktar",()->{showPage(0);pickDocument();});
+        return detailScroll(v);
+    }
+    private View buildMemory(){
+        LinearLayout v=column();section(v,"Hafıza","Notlar yalnızca bu cihazda saklanır.");
+        notesBody=label("Henüz kayıtlı not yok.",15,Skin.WHITE,false);notesBody.setTextIsSelectable(true);
+        notesBody.setBackground(Skin.shape(this,Skin.PANEL,15,Skin.LINE));pad(notesBody,16,16,16,16);notesBody.setLineSpacing(dp(5),1.0f);
+        v.addView(notesBody,lp(-1,-2));gap(v,14);
+        detailRow(v,"plus","Yeni not","Asistan hafızasına bilgi ekle",()->newNote());
+        detailRow(v,"trash","Hafızayı temizle","Sadece kaydedilmiş notları sil",()->assistant.handle("notlarımı sil",message->{refreshMemory();Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}));
+        return detailScroll(v);
+    }
+    private View buildSettings(){
+        LinearLayout v=column();section(v,"Ayarlar","LK Qwen'i ve yerel modelini yönet.");
+        detailRow(v,"download","Modeli indir","Qwen3.5 2B · Q6_K · 1,57 GB",()->{showPage(0);confirmDownload();});
+        detailRow(v,"layers","GGUF seç","Cihazındaki mevcut model dosyasını içe aktar",()->{showPage(0);pickModel();});
+        voice=action("Ses: kapalı",false,()->{assistant.toggleSpeech();updateVoiceButton();Toast.makeText(this,assistant.speechEnabled()?"Sesli yanıt açıldı.":"Sesli yanıt kapatıldı.",Toast.LENGTH_SHORT).show();});
+        voice.setBackground(Skin.ripple(this,Skin.shape(this,Skin.PANEL,15,Skin.LINE),15));voice.setTextSize(15);v.addView(voice,lp(-1,52));gap(v,9);
+        clear=action("Sohbeti temizle",false,()->confirmClear());clear.setTextColor(Skin.DANGER);
+        clear.setBackground(Skin.ripple(this,Skin.shape(this,Skin.PANEL,15,Skin.LINE),15));clear.setTextSize(15);v.addView(clear,lp(-1,52));gap(v,18);
+        LinearLayout info=column();pad(info,15,15,15,15);info.setBackground(Skin.shape(this,Skin.PANEL,15,Skin.LINE));
+        info.addView(label("Yerel motor",15,Skin.WHITE,true),lp(-1,-2));gap(info,8);
+        info.addView(label("llama.cpp  •  ARM64\nCPU: 4 iş parçacığı\nBağlam: 2048 token\nHarici yapay zekâ API'si yok",13,Skin.MUTED,false),lp(-1,-2));gap(info,10);
+        info.addView(label("LK Qwen 0.3.0  •  Q6",12,Skin.CYAN,true),lp(-1,-2));v.addView(info,lp(-1,-2));return detailScroll(v);
+    }
+    private void showPage(int index){
+        if(index<0||index>=pages.length)return;
+        if(busy&&index!=0){Toast.makeText(this,"İşlem sürüyor; önce durdurun.",Toast.LENGTH_SHORT).show();return;}
+        if(selectedPage==0&&index!=0){prompt.clearFocus();((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(prompt.getWindowToken(),0);}
+        selectedPage=index;
+        for(int i=0;i<pages.length;i++){
+            boolean selected=i==index;pages[i].setVisibility(selected?View.VISIBLE:View.GONE);
+            navIcons[i].color(selected?Skin.CYAN:Skin.MUTED);navLabels[i].setTextColor(selected?Skin.CYAN:Skin.MUTED);
+            navMarks[i].setVisibility(selected?View.VISIBLE:View.INVISIBLE);
+            ((View)navLabels[i].getParent()).setSelected(selected);
+        }
+        if(index==2)refreshMemory();
+    }
+    private void quickCommand(String command){if(busy){Toast.makeText(this,"Bir işlem sürüyor.",Toast.LENGTH_SHORT).show();return;}showPage(0);prompt.setText(command);sendMessage();}
+    private void prefill(String value){if(busy)return;showPage(0);prompt.setText(value);prompt.setSelection(prompt.length());prompt.requestFocus();prompt.post(()->((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(prompt,InputMethodManager.SHOW_IMPLICIT));}
+    private void refreshMemory(){if(assistant!=null)assistant.handle("notlarım",message->notesBody.setText(message));}
+    private void newNote(){
+        EditText input=new EditText(this);input.setTextColor(Skin.WHITE);input.setHintTextColor(Skin.MUTED);input.setHint("Hatırlamamı istediğin bilgi");pad(input,12,10,12,10);input.setMaxLines(6);
+        new AlertDialog.Builder(this).setTitle("Yeni not").setView(input).setNegativeButton("Vazgeç",null).setPositiveButton("Kaydet",(dialog,w)->{
+            String value=input.getText().toString().trim();if(!value.isEmpty())assistant.handle("hatırla: "+value,result->{refreshMemory();Toast.makeText(this,result,Toast.LENGTH_SHORT).show();});
+        }).show();
+    }
+    private void confirmDownload(){
+        if(busy)return;new AlertDialog.Builder(this).setTitle(MODEL_NAME)
+            .setMessage("Yaklaşık 1,57 GB Q6_K model internetten bir kez indirilir ve SHA-256 ile doğrulanır. Wi-Fi önerilir. Mevcut etkin model varsa değiştirilir.")
+            .setNegativeButton("Vazgeç",null).setPositiveButton("İndir",(d,w)->startDownload()).show();
+    }
+    private void pickModel(){if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,7);}
+    private void pickDocument(){if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,8);}
+    private void confirmClear(){
+        if(busy)return;new AlertDialog.Builder(this).setTitle("Sohbeti sil?").setMessage("Kayıtlı notlar ve model dosyası silinmez.")
+            .setNegativeButton("Vazgeç",null).setPositiveButton("Sil",(d,w)->{while(history.length()>0)history.remove(history.length()-1);persist();render("");showPage(0);}).show();
+    }
+    private void updateVoiceButton(){voice.setText(assistant.speechEnabled()?"Sesli yanıt: açık":"Sesli yanıt: kapalı");}
     private void startMic(){
         if(busy)return;
         assistant.listen(text->{prompt.setText(text);prompt.setSelection(prompt.length());});
@@ -144,27 +306,65 @@ public class MainActivity extends Activity {
             else status.setText("Mikrofon izni verilmedi. Yazılı sohbet kullanılabilir.");
         }
     }
+    private void enabled(View v,boolean value){v.setEnabled(value);v.setAlpha(value?1f:0.42f);}
     private void setBusy(boolean value) {
-        busy=value; send.setEnabled(!value);
-        download.setEnabled(!value); importModel.setEnabled(!value); clear.setEnabled(!value); stop.setEnabled(value);
-        mic.setEnabled(!value); voice.setEnabled(!value); doc.setEnabled(!value);
-        if(value)assistant.stopListening();
+        if(value)showPage(0);
+        busy=value;send.setVisibility(value?View.GONE:View.VISIBLE);stop.setVisibility(value?View.VISIBLE:View.GONE);
+        enabled(download,!value);enabled(importModel,!value);enabled(clear,!value);
+        enabled(mic,!value);enabled(voice,!value);enabled(doc,!value);
+        if(value)assistant.stopListening();else modelProgress.setVisibility(View.GONE);
     }
-    private void idle() { setBusy(false); status.setText(model.isFile()?installedModelName+" • Yerel asistan":"Model yok • Araçlar kullanılabilir; sohbet için Q6 indir"); }
+    private void idle() {
+        setBusy(false);boolean ready=model.isFile();
+        boolean standard=!ready||MODEL_NAME.equals(installedModelName);
+        modelTitle.setText(standard?"Qwen3.5 2B":installedModelName);
+        modelSubtitle.setText(standard?"Q6_K  •  1,57 GB":"Özel GGUF");
+        status.setText(ready?"Model hazır":"Model kurulmadı");
+        download.setText(ready?"Yenile":"Modeli indir");
+    }
     private void ui(Runnable r) { runOnUiThread(()->{ if(!closed) r.run(); }); }
-    private void begin(String text,Runnable action) { canceled=false; setBusy(true); status.setText(text); worker.execute(action); }
+    private void begin(String text,Runnable action) {
+        canceled=false;setBusy(true);status.setText(text);
+        boolean transfer=text.contains("indiriliyor")||text.contains("kopyalanıyor");
+        modelProgress.setVisibility(transfer?View.VISIBLE:View.GONE);
+        if(transfer)modelProgress.setIndeterminate(true);
+        worker.execute(action);
+    }
     private void fail(Exception e) { ui(()->{idle(); if(!canceled) status.setText("Hata: "+e.getMessage()); else status.setText("İşlem durduruldu.");}); }
-    private void persist() { while(history.length()>100)history.remove(0); getPreferences(0).edit().putString("history",history.toString()).apply(); }
+    private void persist() {
+        while(history.length()>100)history.remove(0);
+        getPreferences(0).edit().putString("history",history.toString()).apply();historyRevision++;
+    }
     private JSONObject message(String role,String content) throws JSONException { return new JSONObject().put("role",role).put("content",content); }
+    private LinearLayout bubble(boolean user,String text){
+        LinearLayout bubble=column();pad(bubble,13,11,13,11);
+        bubble.setBackground(Skin.shape(this,user?Skin.USER:Skin.PANEL,16,user?0xff28578c:Skin.LINE));
+        bubble.addView(label(user?"Sen":"LK Qwen",12,user?0xffa5c8ff:Skin.CYAN,true),lp(-1,-2));gap(bubble,7);
+        TextView body=label(text,15,Skin.WHITE,false);body.setTextIsSelectable(true);body.setLineSpacing(dp(3),1.0f);
+        bubble.addView(body,lp(-1,-2));
+        LinearLayout.LayoutParams params=lp(-1,-2);params.bottomMargin=dp(10);
+        if(user)params.leftMargin=dp(46);else params.rightMargin=dp(23);
+        messages.addView(bubble,params);
+        return bubble;
+    }
     private void render(String partial) {
-        StringBuilder out=new StringBuilder();
-        for(int i=0;i<history.length();i++) {
-            JSONObject m=history.optJSONObject(i);
-            if(m!=null) out.append("user".equals(m.optString("role"))?"Sen\n":"LK Qwen\n").append(m.optString("content")).append("\n\n");
+        if(displayedRevision!=historyRevision){
+            messages.removeAllViews();partialBubble=null;partialBody=null;
+            for(int i=0;i<history.length();i++){
+                JSONObject m=history.optJSONObject(i);
+                if(m!=null)bubble("user".equals(m.optString("role")),m.optString("content"));
+            }
+            displayedRevision=historyRevision;
         }
-        if(!partial.isEmpty()) out.append("LK Qwen\n").append(partial);
-        if(out.length()==0) out.append("Merhaba! Yerel asistan araçlarını model olmadan da kullanabilirsin. Sohbet için Qwen3.5 2B Q6_K modelini indir.");
-        transcript.setText(out.toString()); scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        if(partial.isEmpty()){
+            if(partialBubble!=null){messages.removeView(partialBubble);partialBubble=null;partialBody=null;}
+        }else{
+            if(partialBubble==null){LinearLayout v=bubble(false,partial);partialBubble=v;partialBody=(TextView)v.getChildAt(v.getChildCount()-1);}
+            else partialBody.setText(partial);
+        }
+        boolean empty=history.length()==0&&partial.isEmpty();
+        welcome.setVisibility(empty?View.VISIBLE:View.GONE);messages.setVisibility(empty?View.GONE:View.VISIBLE);
+        if(!empty&&selectedPage==0)scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
     private void ensureNotCanceled() throws IOException { if(canceled||closed) throw new IOException("Durduruldu"); }
     private void startDownload() {
@@ -218,7 +418,8 @@ public class MainActivity extends Activity {
                     if(total-last>8*1024*1024) {
                         last=total; final long mb=total/1000000;
                         final String t=length>0?mb+" / "+length/1000000+" MB":mb+" MB";
-                        ui(()->status.setText("Model: "+t));
+                        final int progress=length>0?(int)Math.min(100,total*100/length):-1;
+                        ui(()->{status.setText("Model: "+t);if(progress>=0){modelProgress.setIndeterminate(false);modelProgress.setProgress(progress);modelProgress.setVisibility(View.VISIBLE);}});
                     }
                 }
                 out.getFD().sync();

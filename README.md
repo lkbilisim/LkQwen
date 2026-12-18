@@ -1,4 +1,4 @@
-# LK Qwen – Android Assistant 0.2.1 Q6
+# LK Qwen – Android Assistant 0.3.0 UI · Q6
 
 LK Bilişim, bağımsız Android projesi. Mehir ve LodosKentHost ile bağlantısı yoktur.
 
@@ -16,13 +16,16 @@ OpenJarvis'in yerel çıkarım / hafıza yaklaşımı ile Ultron'un sesli asista
 - Telefon/RAM/pil bilgisi, tarih/saat, uygulama açma, ayarlara geçme, web araması ve saat uygulamasında zamanlayıcı. Dış uygulama açan işlemler kullanıcı onayı ister. Web araması yalnızca tarayıcıya yönlendirir, web içeriğini model henüz okumaz.
 - Bu prototipte arka planda sesle uyandırma, bağımsız browser agent, tam cihaz kontrolü, kamera analizi, çok ajanlı otomasyon ve bildirim tabanlı görev izleyicisi yoktur.
 
+## Arayüz (0.3.0)
+Kullanıcının onayladığı LK Qwen tasarımına göre özgün lacivert ve elektrik mavisi arayüz; referanstaki LK amblemi ve küre, gerçek Android bileşenleriyle birleştirildi. Model kartı ve ilerleme göstergesi, ilk açılış ekranı, sohbet balonları, ek/dikte/gönder/durdur alanı, dört çalışan sekme (Sohbet, Araçlar, Hafıza ve Ayarlar). Asistan komutları, notlar, mikrofon, yerel ses ve GGUF içe aktarma korunmuştur. Boyutlar ekran genişliği ve klavyeye göre uyarlanır.
+
 ## Deneme
 `yardım`, `telefon durumu`, `saat kaç`, `YouTube aç`, `ayarlar aç`, `web ara: Bursa hava durumu`, `5 dakika zamanlayıcı`, `hatırla: Favori renk mavi`, `notlarım`.
 
 Araçlar model olmadan da çalışır. İlk sohbet öncesi model indirilmelidir. POCO M4 Pro (6 GB fiziksel RAM, Android 13, ARM64) ilk hedef profildir; fiziksel cihazda henüz yükleme ve hız testi yapılmadı.
 
 ## APK
-[Releases](https://github.com/lkbilisim/LkQwen/releases) → v0.2.1-q6 → LKQwen-0.2.1-q6.apk. Ayrıca [Actions](https://github.com/lkbilisim/LkQwen/actions) başarılı derlemelerinin LKQwen-Q6-Android-ARM64 çıktısında APK ve SHA256SUMS.txt.
+[Releases](https://github.com/lkbilisim/LkQwen/releases) → v0.3.0-ui-q6 → LKQwen-0.3.0-ui-q6.apk. Ayrıca [Actions](https://github.com/lkbilisim/LkQwen/actions) başarılı derlemelerinin LKQwen-UI-Q6-Android-ARM64 çıktısında APK ve SHA256SUMS.txt.
 
 Debug imzaları derlemeler arasında değişebilir. Mevcut APK üzerinde güncelleme imza uyuşmazlığı verirse önce sohbet/not ve model dosyasını koruma ihtiyacını değerlendirin; kaldırınca uygulama özel verileri silinir. Kalıcı yayın anahtarı ayrı yapılandırılmalıdır. Model kurulum APK'sına gömülmemiştir. Q6 ayrı dosya alanında saklanır; önceki Q4 modeli otomatik kullanılmaz veya silinmez. Manuel GGUF içe aktarımı korunur; doğrulanan varsayılan Q6 dışındaki modeller 'İçe aktarılan GGUF' olarak gösterilir.
 

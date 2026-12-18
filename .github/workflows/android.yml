@@ -1,6 +1,11 @@
 name: LK Qwen Android APK
 on:
   workflow_dispatch:
+    inputs:
+      rebuild_native:
+        description: 'Rebuild llama.cpp ARM64 from source rather than reuse the verified previous engine'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -28,11 +33,37 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
-      - name: Android SDK and NDK
+      - name: Reuse verified native ARM64 engine (b12249 unchanged)
+        id: reuse
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.rebuild_native }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          DIR="$RUNNER_TEMP/lkqwen-native-cache"
+          mkdir -p "$DIR" app/src/main/jniLibs/arm64-v8a app/src/main/assets
+          if gh release download v0.2.1-q6 --pattern LKQwen-0.2.1-q6.apk --dir "$DIR" && \
+             (cd "$DIR" && printf '%s  %s\n' '752246d729b90a0b3e735e587ffcc5b454a1a9ed0e4d22a0a8546de3291f4fa4' LKQwen-0.2.1-q6.apk | sha256sum -c -) && \
+             unzip -p "$DIR/LKQwen-0.2.1-q6.apk" lib/arm64-v8a/liblkqwen.so > app/src/main/jniLibs/arm64-v8a/liblkqwen.so && \
+             unzip -p "$DIR/LKQwen-0.2.1-q6.apk" assets/llama-cpp-LICENSE.txt > app/src/main/assets/llama-cpp-LICENSE.txt && \
+             test -s app/src/main/assets/llama-cpp-LICENSE.txt && \
+             readelf -h app/src/main/jniLibs/arm64-v8a/liblkqwen.so | grep -q 'AArch64'; then
+            echo 'ok=true' >> "$GITHUB_OUTPUT"
+            echo 'Verified unchanged ARM64 native binary reused.'
+          else
+            rm -f app/src/main/jniLibs/arm64-v8a/liblkqwen.so app/src/main/assets/llama-cpp-LICENSE.txt
+            echo 'ok=false' >> "$GITHUB_OUTPUT"
+            echo 'Native reuse unavailable; rebuild from the original source tag.'
+          fi
+      - name: Android SDK
         run: |
           command -v sdkmanager
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install NDK for native rebuild
+        if: steps.reuse.outputs.ok != 'true'
+        run: sdkmanager "ndk;27.2.12479018"
       - name: Build native ARM64 inference engine
+        if: steps.reuse.outputs.ok != 'true'
         run: |
           git clone --depth 1 --branch b12249 https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama"
           NDK="$ANDROID_HOME/ndk/27.2.12479018"
@@ -56,15 +87,16 @@ jobs:
       - name: Verify APK
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
+          unzip -tq "$APK"
           unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/LKQwen-0.2.1-q6.apk
+          cp "$APK" dist/LKQwen-0.3.0-ui-q6.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: LKQwen-Q6-Android-ARM64
+          name: LKQwen-UI-Q6-Android-ARM64
           path: dist/
           if-no-files-found: error
       - name: Publish direct APK download
@@ -73,11 +105,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.2.1-q6
+          TAG=v0.3.0-ui-q6
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/LKQwen-0.2.1-q6.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/LKQwen-0.3.0-ui-q6.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/LKQwen-0.2.1-q6.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "LK Qwen 0.2.1 Q6 Android Assistant" \
-              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Local chat, native phone tools, optional offline voice. Physical device test pending. Debug signing: previous builds may need uninstall." --prerelease
+            gh release create "$TAG" dist/LKQwen-0.3.0-ui-q6.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "LK Qwen 0.3.0 Q6 · Modern UI" \
+              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Modern native UI, local chat, native phone tools, optional offline voice. Physical device test pending. Debug signing: previous builds may need uninstall." --prerelease
           fi
