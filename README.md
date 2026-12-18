@@ -1,3 +1,17 @@
+# LK Qwen 0.4.0 — Telefon Asistanı (Q6)
+
+## Bu sürüm
+- Qwen3.5 2B Q6_K ve mevcut lacivert arayüz korunur. Yerel sohbet harici AI API'lerine gönderilmez. Mehir projesinden bağımsızdır.
+- Telefon: “Karımı ara”, “Eşimi ara”, “Ara: Ahmet”. İlk kullanımda Android izinleri ve eşin kişi/telefon seçimi gerekir. Aynı isimli kişilerde seçim yapılır. Açık telefon komutları ayrı bir onay penceresi açmadan Android Telefon uygulamasına iletilir.
+- Alarm: “07:30'a alarm kur”, “Sabah 7 buçukta beni uyandır”. Android Saat uygulaması bir sonraki karşılık gelen zamanı planlar; alarmın etkin olduğunu Saat uygulamasından kontrol edin. Tekrarlayan veya bir sonraki zamandan farklı gün desteği bu sürümde yoktur.
+- Mikrofon: tanınan sesli komut varsayılan olarak otomatik gönderilir (Ayarlar bölümünden kapatılabilir). Android'in tanıma hizmeti kullanılır; çevrimdışı Türkçe desteği cihazın hizmetine bağlıdır.
+- Gmail: “Önemli mailleri bana raporla”, “Gmail'i aç, önemli mailleri raporla”. Ayarlar > Gmail bağlantısı: Google hesabında iki adımlı doğrulama ve 16 karakterli uygulama şifresi gerekir. Normal hesap şifresi kullanılmaz. Google OAuth henüz yoktur. Uygulama şifreleri bazı hesaplarda kullanılamaz. Bağlantı bilgisi AndroidKeyStore AES-GCM ile şifrelenir, yedeklenmez. IMAP/TLS ile Gmail'in Önemli klasöründen son 30 ileti taranır, okunmamışlar öncelikli ve en fazla 6 ileti raporlanır. Model kuruluysa yerel Qwen ile özetlenir, posta içeriği sohbet geçmişine yazılmaz. E-posta göndermeme, silmeme ve okundu işaretlememe ilkesi uygulanır. Gmail raporu internet ister. Bu erişimi Ayarlar'dan kaldırabilir ve Google hesabından uygulama şifresini iptal edebilirsin. JavaMail for Android 1.6.8 (EPL-2.0 / GPL-2.0 with Classpath Exception); paket içi lisans bildirimi korunur.
+- Açık uygulama açma/zamanlayıcı/ayar komutları doğrudan çalışır. Belirsiz, model tarafından planlanmış görevlerde ve silme gibi işlemlerde onay korunur.
+
+Android cihaz testi: ilk kurulumda arama, alarm ve Gmail işlevlerini ayrı ayrı doğrulayın; GitHub Actions APK derlemesi fiziksel cihaz doğrulaması değildir.
+
+---
+
 # LK Qwen – Android Assistant 0.3.0 UI · Q6
 
 LK Bilişim, bağımsız Android projesi. Mehir ve LodosKentHost ile bağlantısı yoktur.

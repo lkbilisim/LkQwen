@@ -92,7 +92,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/LKQwen-0.3.0-ui-q6.apk
+          cp "$APK" dist/LKQwen-0.4.0-phone-q6.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -105,11 +105,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.3.0-ui-q6
+          TAG=v0.4.0-phone-q6
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/LKQwen-0.3.0-ui-q6.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/LKQwen-0.4.0-phone-q6.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/LKQwen-0.3.0-ui-q6.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "LK Qwen 0.3.0 Q6 · Modern UI" \
+            gh release create "$TAG" dist/LKQwen-0.4.0-phone-q6.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "LK Qwen 0.4.0 Q6 · Telefon Asistanı" \
               --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Modern native UI, local chat, native phone tools, optional offline voice. Physical device test pending. Debug signing: previous builds may need uninstall." --prerelease
           fi

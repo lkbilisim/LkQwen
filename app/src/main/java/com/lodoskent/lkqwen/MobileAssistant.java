@@ -98,8 +98,8 @@ final class MobileAssistant {
                     ArrayList<String> matches=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     stopListening();
                     if(matches!=null&&!matches.isEmpty()){
+                        status.accept("Ses metne çevrildi.");
                         result.accept(matches.get(0));
-                        status.accept("Ses metne çevrildi. Kontrol edip Gönder'e basın.");
                     }else status.accept("Konuşma anlaşılamadı.");
                 }
                 public void onPartialResults(android.os.Bundle b){}
@@ -124,16 +124,9 @@ final class MobileAssistant {
         if(tts!=null){tts.stop();tts.shutdown();tts=null;}
     }
     private String norm(String s){return s.trim().toLowerCase(TR).replaceAll("[.!?]+$","").trim();}
-    private void confirm(String title,String description,Runnable action,Consumer<String> result){
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(title).setMessage(description)
-                .setNegativeButton("Vazgeç",(d,w)->result.accept("İşlem iptal edildi."))
-                .setPositiveButton("Onayla",(d,w)->{try{action.run();result.accept("İstek Android'e gönderildi.");}catch(RuntimeException e){result.accept("İşlem açılamadı: "+e.getMessage());}})
-                .create();
-        dialog.setOnCancelListener(d->result.accept("İşlem iptal edildi."));
-        dialog.show();
-    }
     private void launch(Intent i,String title,String desc,Consumer<String> result){
-        confirm(title,desc,()->activity.startActivity(i),result);
+        try{activity.startActivity(i);result.accept(title+" için istek Android'e gönderildi.");}
+        catch(RuntimeException e){result.accept(title+" açılamadı. Android uygulamalarını kontrol et.");}
     }
     private JSONArray notes(){
         try{return new JSONArray(activity.getPreferences(0).getString("assistant_notes","[]"));}catch(Exception ex){return new JSONArray();}
@@ -149,7 +142,7 @@ final class MobileAssistant {
         return b.toString();
     }
     private void openApp(String label,Consumer<String> result){
-        String needle=norm(label);
+        String needle=norm(label).replace('’','\'').replaceAll("'(?:[ıiuü]|y[ıiuü]|[ae]|y[ae])$","").trim();
         if(needle.isEmpty()){result.accept("Örnek: YouTube aç");return;}
         Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         ArrayList<ResolveInfo> exact=new ArrayList<>(), partial=new ArrayList<>();
@@ -168,7 +161,7 @@ final class MobileAssistant {
         String appName=info.loadLabel(activity.getPackageManager()).toString();
         Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setClassName(info.activityInfo.packageName,info.activityInfo.name);
-        launch(i,"Uygulama aç",appName+" başlatılsın mı?",result);
+        try{activity.startActivity(i);result.accept(appName+" açılıyor.");}catch(RuntimeException ex){result.accept(appName+" açılamadı.");}
     }
     private String deviceStatus(){
         ActivityManager manager=(ActivityManager)activity.getSystemService(Context.ACTIVITY_SERVICE);
@@ -184,7 +177,7 @@ final class MobileAssistant {
     boolean handle(String input,Consumer<String> result){
         String s=norm(input);
         if(s.equals("yardım")||s.equals("araçlar")||s.equals("neler yapabilirsin")){
-            result.accept("Yerel sohbet: normal bir soru yazın.\nQwen planlayıcı: Görev: istediğiniz işi doğal dilde anlatın (model gerekir).\nTelefon araçları:\n• Telefon durumu / Pil durumu\n• Saat kaç / Bugün hangi gün\n• YouTube aç / Uygulama aç: Kamera\n• Ayarlar aç / Wi-Fi ayarları / Bluetooth ayarları\n• Web ara: konu (tarayıcıyı açar, internet gerekir)\n• 5 dakika zamanlayıcı (saat uygulaması)\n• Hatırla: bilgi / Notlarım / Notlarımı sil\n• Mikrofon ve sesli yanıt düğmeleri. Destek varsa yerel çalışır.");
+            result.accept("Yerel sohbet: normal bir soru yazın.\nQwen planlayıcı: Görev: istediğiniz işi doğal dilde anlatın (model gerekir).\nTelefon araçları:\n• Telefon durumu / Pil durumu\n• Saat kaç / Bugün hangi gün\n• YouTube aç / Uygulama aç: Kamera\n• Ayarlar aç / Wi-Fi ayarları / Bluetooth ayarları\n• Web ara: konu (tarayıcıyı açar, internet gerekir)\n• 5 dakika zamanlayıcı / Saat 07:30'da beni uyandır\n• Karımı ara / Kişi adı ara\n• Gmail'deki önemli mailleri raporla (ilk bağlantı gerekir)\n• Hatırla: bilgi / Notlarım / Notlarımı sil\n• Mikrofon ve sesli yanıt düğmeleri. Destek varsa yerel çalışır.");
             return true;
         }
         if(s.matches("(telefon|cihaz|pil|batarya) durumu(nu göster|nu söyle)?")||s.equals("telefonun durumu")||s.equals("pil yüzde kaç")){
@@ -225,11 +218,13 @@ final class MobileAssistant {
         if(timer.matches()){
             int min=Integer.parseInt(timer.group(1));
             if(min<1||min>180){result.accept("1 ile 180 dakika arasında süre girin.");return true;}
-            launch(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH,min*60).putExtra(AlarmClock.EXTRA_SKIP_UI,false),
+            launch(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH,min*60).putExtra(AlarmClock.EXTRA_SKIP_UI,true),
                     "Zamanlayıcı",min+" dakika için saat uygulaması açılsın mı?",result);return true;
         }
         if(s.startsWith("uygulama aç:")){openApp(input.substring(input.indexOf(':')+1),result);return true;}
         if(s.endsWith(" aç") && s.length()<65 && !s.contains("\n")){openApp(s.substring(0,s.length()-3),result);return true;}
+        if(s.endsWith(" açar mısın")&&s.length()<90){openApp(s.substring(0,s.length()-11).trim(),result);return true;}
+        if(s.endsWith(" açabilir misin")&&s.length()<90){openApp(s.substring(0,s.length()-15).trim(),result);return true;}
         return false;
     }
 }

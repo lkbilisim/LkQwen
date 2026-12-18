@@ -1,0 +1,190 @@
+package com.lodoskent.lkqwen;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.AlarmClock;
+import android.provider.ContactsContract;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Explicit user calls and wake-up alarms via Android's native apps. */
+final class PhoneTools {
+    static final int CONTACTS_REQUEST=43, CALL_REQUEST=44, SPOUSE_PICK=45;
+    private static final Locale TR=Locale.forLanguageTag("tr-TR");
+    private final Activity activity;
+    private Runnable afterContacts,afterCall;
+    private Consumer<String> permissionReply,pickerReply;
+    private boolean callAfterPicker;
+    PhoneTools(Activity activity){this.activity=activity;}
+    private String norm(String s){return s.trim().toLowerCase(TR).replace('’','\'').replaceAll("[.!?]+$","").trim();}
+    private String baseName(String s){
+        return norm(s).replaceAll("'(?:[ıiuü]|[ıiuü]n[ıiuü]|y[ıiuü]|[ye]?[ae])$","").trim();
+    }
+    private boolean spouse(String s){
+        return s.matches("karım[ı]?|eşim[i]?|hanımım[ı]?|karımı|eşimi|hanımı|hanımımı|eş|karı");
+    }
+    private String safeNumber(String n){
+        if(n==null||n.contains("*")||n.contains("#")||n.contains(";")||n.contains(","))return "";
+        String out=n.replaceAll("[\\s().-]","");
+        return out.matches("\\+?\\d{3,15}")?out:"";
+    }
+    private boolean permission(String permission,int request,Runnable task,Consumer<String> result){
+        if(activity.checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED){task.run();return true;}
+        permissionReply=result;
+        if(request==CONTACTS_REQUEST)afterContacts=task;else afterCall=task;
+        activity.requestPermissions(new String[]{permission},request);return true;
+    }
+    boolean onPermissionResult(int request,int[] grants){
+        if(request!=CONTACTS_REQUEST&&request!=CALL_REQUEST)return false;
+        Runnable task=request==CONTACTS_REQUEST?afterContacts:afterCall;
+        Consumer<String> result=permissionReply;
+        if(request==CONTACTS_REQUEST)afterContacts=null;else afterCall=null;
+        permissionReply=null;
+        if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED&&task!=null)task.run();
+        else if(result!=null)result.accept(request==CONTACTS_REQUEST?"Kişiler izni verilmedi.":"Arama izni verilmedi.");
+        return true;
+    }
+    private void call(String label,String number,Consumer<String> result){
+        String n=safeNumber(number);if(n.isEmpty()){result.accept("Telefon numarası geçersiz.");return;}
+        // The phone's emergency-dialer path is separate; never infer an emergency call from a name.
+        if(n.replace("+","").length()<7){result.accept("Kısa numaralar ve acil aramalar için Telefon uygulamasını kullan.");return;}
+        permission(Manifest.permission.CALL_PHONE,CALL_REQUEST,()->{
+            try{
+                activity.startActivity(new Intent(Intent.ACTION_CALL,Uri.fromParts("tel",n,null)));
+                result.accept(label+" aranıyor.");
+            }catch(RuntimeException ex){result.accept("Arama başlatılamadı. Telefon uygulamasını kontrol et.");}
+        },result);
+    }
+    boolean hasSpouse(){return !activity.getPreferences(0).getString("spouse_phone","").isEmpty();}
+    String spouseName(){return activity.getPreferences(0).getString("spouse_name","Tanımlanmadı");}
+    void configureSpouse(boolean thenCall,Consumer<String> result){
+        permission(Manifest.permission.READ_CONTACTS,CONTACTS_REQUEST,()->{
+            pickerReply=result;callAfterPicker=thenCall;
+            try{
+                Intent i=new Intent(Intent.ACTION_PICK,ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+                activity.startActivityForResult(i,SPOUSE_PICK);
+            }catch(RuntimeException ex){pickerReply=null;result.accept("Kişi seçici bulunamadı.");}
+        },result);
+    }
+    boolean onActivityResult(int request,int resultCode,Intent data){
+        if(request!=SPOUSE_PICK)return false;
+        Consumer<String> result=pickerReply;boolean thenCall=callAfterPicker;pickerReply=null;callAfterPicker=false;
+        if(result==null)return true;
+        if(resultCode!=Activity.RESULT_OK||data==null||data.getData()==null){result.accept("Kişi seçimi iptal edildi.");return true;}
+        String name="",number="";
+        try(Cursor c=activity.getContentResolver().query(data.getData(),new String[]{
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,ContactsContract.CommonDataKinds.Phone.NUMBER},null,null,null)){
+            if(c!=null&&c.moveToFirst()){name=c.getString(0);number=safeNumber(c.getString(1));}
+        }catch(RuntimeException ex){result.accept("Seçilen kişiye erişilemedi.");return true;}
+        if(number.isEmpty()){result.accept("Seçilen kişinin kullanılabilir telefon numarası yok.");return true;}
+        if(name==null||name.isEmpty())name="Eşim";
+        activity.getPreferences(0).edit().putString("spouse_name",name).putString("spouse_phone",number).apply();
+        if(thenCall)call(name,number,result);else result.accept("Eşim kısayolu kaydedildi: "+name+".");
+        return true;
+    }
+    private void lookupContact(String raw,Consumer<String> result){
+        String needle=baseName(raw);
+        if(needle.isEmpty()){result.accept("Kimi aramamı istersin?");return;}
+        if(spouse(needle)){
+            String number=activity.getPreferences(0).getString("spouse_phone","");
+            if(number.isEmpty())configureSpouse(true,result);
+            else call(spouseName(),number,result);
+            return;
+        }
+        if(!safeNumber(raw).isEmpty()){call("Belirtilen numara",raw,result);return;}
+        // Common Turkish possessive forms; exact names always take precedence.
+        String alias=needle;
+        if(needle.equals("annemi"))alias="anne";
+        if(needle.equals("babamı"))alias="baba";
+        final String wanted=alias;
+        permission(Manifest.permission.READ_CONTACTS,CONTACTS_REQUEST,()->{
+            LinkedHashMap<String,String> exact=new LinkedHashMap<>(),partial=new LinkedHashMap<>();
+            try(Cursor c=activity.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,ContactsContract.CommonDataKinds.Phone.NUMBER},null,null,null)){
+                if(c!=null)while(c.moveToNext()){
+                    String name=c.getString(0),number=safeNumber(c.getString(1));
+                    if(name==null||number.isEmpty())continue;
+                    String n=norm(name);
+                    if(n.equals(wanted)||n.equals(needle))exact.putIfAbsent(number,name);
+                    else if(wanted.length()>=2&&(n.startsWith(wanted+" ")||n.endsWith(" "+wanted)||n.equals(wanted+"m")))partial.putIfAbsent(number,name);
+                }
+            }catch(RuntimeException ex){result.accept("Rehber okunamadı.");return;}
+            LinkedHashMap<String,String> matches=exact.isEmpty()?partial:exact;
+            if(matches.isEmpty()){result.accept("Rehberde '"+raw+"' bulunamadı. Tam kişi adını yaz.");return;}
+            ArrayList<String> numbers=new ArrayList<>(matches.keySet());
+            if(numbers.size()==1){call(matches.get(numbers.get(0)),numbers.get(0),result);return;}
+            String[] labels=new String[numbers.size()];
+            for(int k=0;k<labels.length;k++){String n=numbers.get(k);labels[k]=matches.get(n)+"  •  "+n;}
+            AlertDialog d=new AlertDialog.Builder(activity).setTitle("Hangi kişiyi veya numarayı arayayım?")
+                .setItems(labels,(dialog,k)->call(matches.get(numbers.get(k)),numbers.get(k),result))
+                .setNegativeButton("Vazgeç",(dialog,w)->result.accept("Arama iptal edildi.")).create();
+            d.setOnCancelListener(dialog->result.accept("Arama iptal edildi."));d.show();
+        },result);
+    }
+    static int[] parseAlarm(String input){
+        String s=input.toLowerCase(TR).replace('’','\'');
+        Matcher m=Pattern.compile("(?<!\\d)(\\d{1,2})(?:(?:[:.]|\\s+)(\\d{2})|\\s+(buçuk|çeyrek))?(?!\\d)").matcher(s);
+        int h=-1,t=0;
+        if(m.find()){
+            h=Integer.parseInt(m.group(1));if(m.group(2)!=null)t=Integer.parseInt(m.group(2));
+            else if("buçuk".equals(m.group(3)))t=30;else if("çeyrek".equals(m.group(3)))t=15;
+        }else{
+            String[] words={"sıfır","bir","iki","üç","dört","beş","altı","yedi","sekiz","dokuz","on","on bir","on iki"};
+            for(int i=words.length-1;i>=0;i--){
+                Matcher w=Pattern.compile("(?<![\\p{L}])"+Pattern.quote(words[i])+"(?:[' ]?(?:da|de|ta|te))?(?![\\p{L}])").matcher(s);
+                if(w.find()){h=i;if(s.contains("buçuk"))t=30;else if(s.contains("çeyrek"))t=15;break;}
+            }
+        }
+        if(h<0||h>23||t<0||t>59)return null;
+        if((s.contains("akşam")||s.contains("öğleden sonra"))&&h>=1&&h<=11)h+=12;
+        if(s.contains("sabah")&&h==12)h=0;
+        return new int[]{h,t};
+    }
+    private void setAlarm(String user,Consumer<String> result){
+        int[] hm=parseAlarm(user);
+        if(hm==null){result.accept("Alarm saatini belirt: örneğin 'Yarın sabah 07:30'da beni uyandır'.");return;}
+        Calendar now=Calendar.getInstance();int current=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE);
+        int requested=hm[0]*60+hm[1];String s=norm(user);
+        // ACTION_SET_ALARM schedules the next occurrence, not an arbitrary one-off date.
+        if((s.contains("yarın")&&requested>current)||(s.contains("bugün")&&requested<=current)){
+            result.accept("Android Saat uygulaması tek seferlik alarm için bir sonraki saat dilimini kullanır. Belirttiğin gün ile çakıştığından yanlış güne alarm kurmadım. Saat uygulamasında günü kontrol ederek kur.");
+            try{activity.startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS));}catch(RuntimeException ignored){}
+            return;
+        }
+        if(s.contains("her gün")||s.contains("hafta içi")||s.contains("hafta sonu")||s.contains("öbür gün")){
+            result.accept("Bu sürüm tek seferlik alarm kurar. Tekrarlayan veya ileri tarihli alarm için Saat uygulamasını kullan.");return;
+        }
+        String time=String.format(TR,"%02d:%02d",hm[0],hm[1]);
+        try{
+            Intent i=new Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR,hm[0]).putExtra(AlarmClock.EXTRA_MINUTES,hm[1])
+                .putExtra(AlarmClock.EXTRA_MESSAGE,s.contains("uyandır")?"LK Qwen • Uyandırma":"LK Qwen")
+                .putExtra(AlarmClock.EXTRA_VIBRATE,true).putExtra(AlarmClock.EXTRA_SKIP_UI,true);
+            activity.startActivity(i);
+            result.accept(time+" için alarm kurma isteği Android Saat uygulamasına gönderildi ("+(requested<=current?"bir sonraki gün":"bugün")+"). Saat uygulamasının alarmı etkinleştirdiğini kontrol edebilirsin.");
+        }catch(RuntimeException ex){result.accept("Saat uygulaması alarm isteğini kabul etmedi.");}
+    }
+    boolean handle(String input,Consumer<String> result){
+        String s=norm(input);
+        if((s.contains("alarm")||s.contains("uyandır"))&&(s.contains("kur")||s.contains("uyandır"))){
+            setAlarm(input,result);return true;
+        }
+        if(s.startsWith("ara:")){lookupContact(input.substring(input.indexOf(':')+1).trim(),result);return true;}
+        if(s.startsWith("web ara")||s.startsWith("internette ara")||s.contains("mail")||s.contains("internet")||s.contains("google'da"))return false;
+        Matcher m=Pattern.compile("^(.{1,100}?)\\s+(?:telefonla\\s+)?(?:ara|arar mısın|arayabilir misin)$").matcher(s);
+        if(m.matches()){
+            String target=m.group(1).replaceFirst("^telefon(?:da|dan)\\s+","");lookupContact(target,result);return true;
+        }
+        return false;
+    }
+}
