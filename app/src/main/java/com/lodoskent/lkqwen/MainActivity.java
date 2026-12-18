@@ -18,8 +18,8 @@ import java.util.UUID;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
-    private static final String MODEL_URL = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/718c63702535e6f3cc1318de25f020b258d6cdf5/Qwen3.5-2B-Q4_K_M.gguf";
-    private static final String SHA = "cbb39d5102a6e6ef9675912b1c21d02335f4374c6bc267faa6cb96d7987d4a7b";
+    private static final String MODEL_URL = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/87e547fc268695ff509f27665c7002e98ed078bc/Qwen3.5-2B-Q6_K.gguf";
+    private static final String SHA = "b808caa9b332f272b3ac26601afe13a72aa678f476ffff1a31be91e120ef8600";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final JSONArray history = new JSONArray();
     private volatile boolean canceled, closed;
@@ -28,6 +28,8 @@ public class MainActivity extends Activity {
     private int port;
     private String key;
     private File model;
+    private static final String MODEL_NAME = "Qwen3.5 2B Q6_K";
+    private volatile String installedModelName;
     private TextView status, transcript;
     private EditText prompt;
     private ScrollView scroll;
@@ -37,7 +39,9 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        model = new File(getFilesDir(), "model.gguf");
+        // A new file avoids accidentally starting the legacy Q4 model after an update.
+        model = new File(getFilesDir(), "model-q6-v1.gguf");
+        installedModelName = getPreferences(0).getString("installedModelNameQ6", "GGUF modeli");
         getWindow().setStatusBarColor(0xff10221d);
         getWindow().setNavigationBarColor(0xff10221d);
         LinearLayout root = new LinearLayout(this);
@@ -55,7 +59,7 @@ public class MainActivity extends Activity {
         status.setPadding(0,dp(6),0,dp(6));
         root.addView(status);
         LinearLayout tools = new LinearLayout(this);
-        download = button("Model indir");
+        download = button("Q6 indir");
         importModel = button("GGUF seç");
         clear = button("Temizle");
         tools.addView(download,new LinearLayout.LayoutParams(0,-2,1));
@@ -111,7 +115,7 @@ public class MainActivity extends Activity {
         render("");
         idle();
         download.setOnClickListener(v -> new AlertDialog.Builder(this)
-            .setTitle("Qwen3.5 2B").setMessage("Yaklaşık 1,28 GB model internetten bir kez indirilir. Wi-Fi önerilir. Mevcut model varsa değiştirilir.")
+            .setTitle(MODEL_NAME).setMessage("Yaklaşık 1,57 GB Q6_K model internetten bir kez indirilir ve SHA-256 ile doğrulanır. Wi-Fi önerilir. Mevcut etkin model varsa değiştirilir.")
             .setNegativeButton("Vazgeç",null).setPositiveButton("İndir",(d,w)-> startDownload()).show());
         importModel.setOnClickListener(v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -146,7 +150,7 @@ public class MainActivity extends Activity {
         mic.setEnabled(!value); voice.setEnabled(!value); doc.setEnabled(!value);
         if(value)assistant.stopListening();
     }
-    private void idle() { setBusy(false); status.setText(model.isFile()?"Qwen3.5 2B • Yerel asistan":"Model yok • Araçlar kullanılabilir; sohbet için model indir"); }
+    private void idle() { setBusy(false); status.setText(model.isFile()?installedModelName+" • Yerel asistan":"Model yok • Araçlar kullanılabilir; sohbet için Q6 indir"); }
     private void ui(Runnable r) { runOnUiThread(()->{ if(!closed) r.run(); }); }
     private void begin(String text,Runnable action) { canceled=false; setBusy(true); status.setText(text); worker.execute(action); }
     private void fail(Exception e) { ui(()->{idle(); if(!canceled) status.setText("Hata: "+e.getMessage()); else status.setText("İşlem durduruldu.");}); }
@@ -159,12 +163,12 @@ public class MainActivity extends Activity {
             if(m!=null) out.append("user".equals(m.optString("role"))?"Sen\n":"LK Qwen\n").append(m.optString("content")).append("\n\n");
         }
         if(!partial.isEmpty()) out.append("LK Qwen\n").append(partial);
-        if(out.length()==0) out.append("Merhaba! Yerel asistan araçlarını model olmadan da kullanabilirsin. Sohbet için Qwen3.5 2B modelini indir.");
+        if(out.length()==0) out.append("Merhaba! Yerel asistan araçlarını model olmadan da kullanabilirsin. Sohbet için Qwen3.5 2B Q6_K modelini indir.");
         transcript.setText(out.toString()); scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
     private void ensureNotCanceled() throws IOException { if(canceled||closed) throw new IOException("Durduruldu"); }
     private void startDownload() {
-        begin("Model indiriliyor...",()->{
+        begin("Q6_K model indiriliyor...",()->{
             try {
                 stopEngine();
                 HttpURLConnection c=(HttpURLConnection)new URL(MODEL_URL).openConnection();
@@ -229,6 +233,8 @@ public class MainActivity extends Activity {
             for(byte x:digest.digest())hex.append(String.format(java.util.Locale.ROOT,"%02x",x & 255));
             if(expected!=null && !expected.equals(hex.toString()))throw new IOException("SHA-256 doğrulaması başarısız");
             if(!temp.renameTo(model))throw new IOException("Model kaydedilemedi");
+            installedModelName=SHA.equals(hex.toString())?MODEL_NAME:"İçe aktarılan GGUF";
+            getPreferences(0).edit().putString("installedModelNameQ6",installedModelName).apply();
         } finally { if(temp.exists())temp.delete(); }
     }
     private void sendMessage() {
@@ -237,7 +243,7 @@ public class MainActivity extends Activity {
         assistant.stopListening();
         if(input.length()>3000){ status.setText("Mesaj çok uzun (en fazla 3000 karakter).");return; }
         if(input.toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).startsWith("görev:")){
-            if(!model.isFile()){status.setText("Görev planlamak için önce Qwen3.5 2B modelini indirin.");return;}
+            if(!model.isFile()){status.setText("Görev planlamak için önce Qwen3.5 2B Q6_K modelini indirin.");return;}
             String task=input.substring(input.indexOf(':')+1).trim();
             if(task.isEmpty()){status.setText("Görev açıklaması yazın.");return;}
             prompt.setText("");planTask(input,task);return;
@@ -247,7 +253,7 @@ public class MainActivity extends Activity {
             try{history.put(message("user",input));history.put(message("assistant",result));persist();}catch(Exception ignored){}
             render("");idle();assistant.speak(result);
         })){prompt.setText("");return;}
-        if(!model.isFile()){status.setText("Sohbet için önce Qwen3.5 2B modelini indirin.");return;}
+        if(!model.isFile()){status.setText("Sohbet için önce Qwen3.5 2B Q6_K modelini indirin.");return;}
         final String memory=assistant.memoryContext();
         try { history.put(message("user",input)); persist(); } catch(Exception e){return;}
         prompt.setText(""); render("");

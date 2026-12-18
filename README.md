@@ -1,11 +1,11 @@
-# LK Qwen – Android Assistant 0.2.0
+# LK Qwen – Android Assistant 0.2.1 Q6
 
 LK Bilişim, bağımsız Android projesi. Mehir ve LodosKentHost ile bağlantısı yoktur.
 
 ## Tasarım
 OpenJarvis'in yerel çıkarım / hafıza yaklaşımı ile Ultron'un sesli asistan / cihaz araçları yaklaşımından esinlenen Android'e özgü Java uygulaması. Bu iki masaüstü projesi doğrudan paketlenmemiştir. Python, Ollama, bulut AI API anahtarı, root veya Accessibility Service gerekmez.
 
-- Qwen3.5-2B Q4_K_M (1,28 GB), sabit model URL ve SHA-256; model bir kez indirilir veya GGUF aktarılır.
+- Qwen3.5-2B Q6_K (1,57 GB), sabit model URL ve SHA-256; model bir kez indirilir veya GGUF aktarılır.
 - NDK ARM64 llama.cpp b12249; yalnızca loopback (127.0.0.1), oturuma özel API anahtarı. CPU, 2048 bağlam, 4 çıkarım iş parçacığı, 384 yanıt tokeni; GPU kapalı.
 - Yerel sohbet, en son 100 mesaj ve açıkça kaydedilen 50 not. Son notların 500 karakterlik bağlamı modele verilir.
 - Qwen görev planlayıcı: `Görev: YouTube'u açabilir misin?` gibi doğal dilde istekleri tek bir izinli araç komutuna dönüştürür. Öneri kullanıcıya gösterilir ve ayrıca onay alınır.
@@ -22,9 +22,9 @@ OpenJarvis'in yerel çıkarım / hafıza yaklaşımı ile Ultron'un sesli asista
 Araçlar model olmadan da çalışır. İlk sohbet öncesi model indirilmelidir. POCO M4 Pro (6 GB fiziksel RAM, Android 13, ARM64) ilk hedef profildir; fiziksel cihazda henüz yükleme ve hız testi yapılmadı.
 
 ## APK
-[Releases](https://github.com/lkbilisim/LkQwen/releases) → v0.2.0-assistant → LKQwen-0.2.0-assistant.apk. Ayrıca [Actions](https://github.com/lkbilisim/LkQwen/actions) başarılı derlemelerinin LKQwen-Assistant-Android-ARM64 çıktısında APK ve SHA256SUMS.txt.
+[Releases](https://github.com/lkbilisim/LkQwen/releases) → v0.2.1-q6 → LKQwen-0.2.1-q6.apk. Ayrıca [Actions](https://github.com/lkbilisim/LkQwen/actions) başarılı derlemelerinin LKQwen-Q6-Android-ARM64 çıktısında APK ve SHA256SUMS.txt.
 
-Debug imzaları derlemeler arasında değişebilir. Mevcut APK üzerinde güncelleme imza uyuşmazlığı verirse önce sohbet/not ve model dosyasını koruma ihtiyacını değerlendirin; kaldırınca uygulama özel verileri silinir. Kalıcı yayın anahtarı ayrı yapılandırılmalıdır. Model kurulum APK'sına gömülmemiştir.
+Debug imzaları derlemeler arasında değişebilir. Mevcut APK üzerinde güncelleme imza uyuşmazlığı verirse önce sohbet/not ve model dosyasını koruma ihtiyacını değerlendirin; kaldırınca uygulama özel verileri silinir. Kalıcı yayın anahtarı ayrı yapılandırılmalıdır. Model kurulum APK'sına gömülmemiştir. Q6 ayrı dosya alanında saklanır; önceki Q4 modeli otomatik kullanılmaz veya silinmez. Manuel GGUF içe aktarımı korunur; doğrulanan varsayılan Q6 dışındaki modeller 'İçe aktarılan GGUF' olarak gösterilir.
 
 Motor: [llama.cpp b12249](https://github.com/ggml-org/llama.cpp/releases/tag/b12249) (MIT; motorun lisansı APK varlıklarında).
 Model: [Unsloth Qwen3.5-2B GGUF](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF); model deposunun lisans koşulları geçerlidir.

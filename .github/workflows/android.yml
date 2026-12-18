@@ -60,11 +60,11 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/LKQwen-0.2.0-assistant.apk
+          cp "$APK" dist/LKQwen-0.2.1-q6.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: LKQwen-Assistant-Android-ARM64
+          name: LKQwen-Q6-Android-ARM64
           path: dist/
           if-no-files-found: error
       - name: Publish direct APK download
@@ -73,11 +73,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.2.0-assistant
+          TAG=v0.2.1-q6
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/LKQwen-0.2.0-assistant.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/LKQwen-0.2.1-q6.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/LKQwen-0.2.0-assistant.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "LK Qwen 0.2.0 Android Assistant" \
-              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q4_K_M is downloaded separately. Local chat, native phone tools, optional offline voice. Physical device test pending. Debug signing: previous builds may need uninstall." --prerelease
+            gh release create "$TAG" dist/LKQwen-0.2.1-q6.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "LK Qwen 0.2.1 Q6 Android Assistant" \
+              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Local chat, native phone tools, optional offline voice. Physical device test pending. Debug signing: previous builds may need uninstall." --prerelease
           fi
