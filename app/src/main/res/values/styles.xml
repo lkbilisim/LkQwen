@@ -1,5 +1,5 @@
 <resources>
-    <style name="LKQwenTheme" parent="android:style/Theme.Material.NoActionBar">
+    <style name="MehirTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#07101E</item>
         <item name="android:colorAccent">#55E5FC</item>

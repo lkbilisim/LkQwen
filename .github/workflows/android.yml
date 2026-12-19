@@ -140,13 +140,60 @@ jobs:
           unzip -l app/src/main/assets/voice/vosk-tr.zip | grep 'final.mdl'
           curl --fail --location --retry 3 --connect-timeout 30 'https://raw.githubusercontent.com/alphacep/vosk-api/master/COPYING' -o app/src/main/assets/voice/vosk-LICENSE.txt
           (cd app/src/main/assets/voice && sha256sum whisper-base-q5_1.bin vosk-tr.zip > MODEL-SHA256.txt)
+      - name: Bundle verified local neural Turkish voice
+        run: |
+          mkdir -p app/libs app/src/main/assets/neural "$RUNNER_TEMP/neural-model"
+          curl -fL --retry 3 --connect-timeout 30 --max-time 300 \
+            'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar' \
+            -o app/libs/sherpa-onnx-2.0.4.aar
+          echo '1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  app/libs/sherpa-onnx-2.0.4.aar' | sha256sum -c -
+          unzip -tq app/libs/sherpa-onnx-2.0.4.aar
+          curl -fL --retry 3 --connect-timeout 30 --max-time 300 \
+            'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2' \
+            -o "$RUNNER_TEMP/neural-model/model.tar.bz2"
+          (cd "$RUNNER_TEMP/neural-model" && echo '82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  model.tar.bz2' | sha256sum -c -)
+          tar -xjf "$RUNNER_TEMP/neural-model/model.tar.bz2" -C "$RUNNER_TEMP/neural-model"
+          DIR="$RUNNER_TEMP/neural-model/sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
+          for F in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin; do
+            test -s "$DIR/$F"
+            cp "$DIR/$F" app/src/main/assets/neural/
+          done
+          curl -fL --retry 3 --connect-timeout 30 'https://huggingface.co/Supertone/supertonic-3/resolve/main/LICENSE' -o app/src/main/assets/neural/MODEL-LICENSE.txt
+          curl -fL --retry 3 --connect-timeout 30 'https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE' -o app/src/main/assets/neural/ENGINE-LICENSE.txt
+          test -s app/src/main/assets/neural/MODEL-LICENSE.txt
+          test -s app/src/main/assets/neural/ENGINE-LICENSE.txt
+          printf '%s\n' 'Supertonic 3, Copyright (c) 2026 Supertone Inc.' 'INT8 converted/packaged by sherpa-onnx upstream; unchanged files reused in this application.' 'The model is governed by MODEL-LICENSE.txt, especially paragraph 5 and Attachment A. Use and redistribution are subject to those restrictions.' > app/src/main/assets/neural/MODEL-NOTICE.txt
+          (cd app/src/main/assets/neural && sha256sum *.onnx *.bin tts.json > SHA256SUMS.txt)
+      - name: Smoke test local Turkish speech on Linux CPU
+        run: |
+          mkdir -p "$RUNNER_TEMP/tts-test"
+          curl -fL --retry 3 --connect-timeout 30 --max-time 300 \
+            'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared.tar.bz2' \
+            -o "$RUNNER_TEMP/tts-test/engine.tar.bz2"
+          (cd "$RUNNER_TEMP/tts-test" && echo '941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0  engine.tar.bz2' | sha256sum -c -)
+          tar -xjf "$RUNNER_TEMP/tts-test/engine.tar.bz2" -C "$RUNNER_TEMP/tts-test"
+          EXE=$(find "$RUNNER_TEMP/tts-test" -type f -name sherpa-onnx-offline-tts -print -quit)
+          test -x "$EXE"
+          LIB=$(find "$RUNNER_TEMP/tts-test" -type f -name 'libonnxruntime.so*' -printf '%h\n' | head -n1)
+          DIR="$PWD/app/src/main/assets/neural"
+          LD_LIBRARY_PATH="$LIB:$LD_LIBRARY_PATH" "$EXE" \
+            --supertonic-duration-predictor="$DIR/duration_predictor.int8.onnx" \
+            --supertonic-text-encoder="$DIR/text_encoder.int8.onnx" \
+            --supertonic-vector-estimator="$DIR/vector_estimator.int8.onnx" \
+            --supertonic-vocoder="$DIR/vocoder.int8.onnx" \
+            --supertonic-tts-json="$DIR/tts.json" \
+            --supertonic-unicode-indexer="$DIR/unicode_indexer.bin" \
+            --supertonic-voice-style="$DIR/voice.bin" --sid=0 --lang=tr \
+            --output-filename="$RUNNER_TEMP/tts-test/mehir-test.wav" "Efendim, seni dinliyorum."
+          python3 -c 'import sys,wave; w=wave.open(sys.argv[1]); assert w.getnframes()>w.getframerate()//2; assert any(w.readframes(w.getnframes())); print(w.getframerate(),w.getnframes())' "$RUNNER_TEMP/tts-test/mehir-test.wav"
       - name: Test local command routing
         run: |
           mkdir -p "$RUNNER_TEMP/lkqwen-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ActionRouterSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.VoiceTextSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.AlarmTimeSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.SpeechTextSelfTest
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK
@@ -158,10 +205,12 @@ jobs:
           unzip -l "$APK" | grep 'lib/arm64-v8a/libvosk.so'
           unzip -l "$APK" | grep 'assets/voice/vosk-tr.zip'
           unzip -l "$APK" | grep 'assets/voice/whisper-base-q5_1.bin'
+          unzip -l "$APK" | grep 'lib/arm64-v8a/libsherpa-onnx-jni.so'
+          for F in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin MODEL-LICENSE.txt ENGINE-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/neural/$F"; done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-LKQwen-0.6.1-q6.apk
+          cp "$APK" dist/MehirAI-0.7.0.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -174,11 +223,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.6.1-mehir-q6
+          TAG=v0.7.0-mehir
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-LKQwen-0.6.1-q6.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-0.7.0.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/MehirAI-LKQwen-0.6.1-q6.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.6.1 · Yerel Q6" \
-              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Voice capture session fix, verified wake fallback, auto-submit for wake commands, spoken Turkish alarm suffixes and regression tests. Bundled Whisper Base and Turkish Vosk, opt-in wake service, selected-app notification reports and Android assistant role. Full provider OAuth pending; device tests pending. Debug signature may differ; preserve model/data before uninstall." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.7.0.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.7.0 · Doğal sesli sohbet" \
+              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Custom visible assistant identity, model filename-independent import, local neural Turkish voice, emoji/markup cleanup, continued voice session and echo-aware interruption. Android device tests pending. Notification access still requires consent and Play Protect may block sideloaded permission use. Full provider OAuth pending; device tests pending. Debug signature may differ; preserve model/data before uninstall." --prerelease
           fi

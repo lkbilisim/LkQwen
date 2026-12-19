@@ -14,20 +14,26 @@ import java.util.function.LongConsumer;
 
 /** A durable public GGUF backup. App-private runtime copy is kept for the native mmap engine. */
 final class ModelVault {
-    static final String FILE_NAME="Qwen3.5-2B-Q6_K.gguf";
-    static final String DIRECTORY=Environment.DIRECTORY_DOWNLOADS+"/LKQwen/";
+    static final String FILE_NAME="MehirAI.gguf";
+    private static final String LEGACY_FILE="Qwen3.5-2B-Q6_K.gguf";
+    static final String DIRECTORY=Environment.DIRECTORY_DOWNLOADS+"/MehirAI/";
+    private static final String LEGACY_DIRECTORY=Environment.DIRECTORY_DOWNLOADS+"/LKQwen/";
     interface Check {void run()throws IOException;}
     private final ContentResolver resolver;
     ModelVault(Context c){resolver=c.getContentResolver();}
     Uri find(){
         if(Build.VERSION.SDK_INT<29)return null;
-        try(Cursor c=resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-            new String[]{MediaStore.MediaColumns._ID,MediaStore.MediaColumns.SIZE},
-            MediaStore.MediaColumns.DISPLAY_NAME+"=? AND "+MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.IS_PENDING+"=0",
-            new String[]{FILE_NAME,DIRECTORY},MediaStore.MediaColumns.DATE_MODIFIED+" DESC")){
-            if(c!=null&&c.moveToFirst()&&c.getLong(1)>1024*1024)return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,c.getLong(0));
-        }catch(RuntimeException ignored){}
-        return null;
+        // Model backup can have been renamed by the owner. Older directories are read-only compatibility paths.
+        for(String dir:new String[]{DIRECTORY,LEGACY_DIRECTORY,Environment.DIRECTORY_DOWNLOADS+"/"}){
+            for(String file:new String[]{FILE_NAME,"mehirai.gguf","mehirai","MehirAI",LEGACY_FILE}){
+                try(Cursor c=resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[]{MediaStore.MediaColumns._ID,MediaStore.MediaColumns.SIZE},
+                    MediaStore.MediaColumns.DISPLAY_NAME+"=? AND "+MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.IS_PENDING+"=0",
+                    new String[]{file,dir},MediaStore.MediaColumns.DATE_MODIFIED+" DESC")){
+                    if(c!=null&&c.moveToFirst()&&c.getLong(1)>1024L*1024*1024)return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,c.getLong(0));
+                }catch(RuntimeException ignored){}
+            }
+        }return null;
     }
     Uri archive(File model,Check check,LongConsumer progress)throws IOException{
         if(Build.VERSION.SDK_INT<29)throw new IOException("Android 9 ve öncesinde model yedeği için dosya seçiciyi kullan.");

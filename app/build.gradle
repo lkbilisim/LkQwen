@@ -6,8 +6,8 @@ android {
         applicationId 'com.lodoskent.lkqwen'
         minSdk 26
         targetSdk 35
-        versionCode 8
-        versionName '0.6.1-mehir-q6'
+        versionCode 9
+        versionName '0.7.0'
         ndk { abiFilters 'arm64-v8a' }
     }
     packaging {
@@ -17,10 +17,13 @@ android {
             keepDebugSymbols += ['**/liblkqwen.so','**/libmehirwhisper.so']
         }
     }
+    androidResources { noCompress += ['onnx','bin'] }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
 dependencies {
+    implementation files('libs/sherpa-onnx-2.0.4.aar')
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
     implementation 'com.sun.mail:android-mail:1.6.8'
