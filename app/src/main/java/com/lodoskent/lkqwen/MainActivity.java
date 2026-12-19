@@ -979,7 +979,7 @@ public class MainActivity extends Activity {
         File log=new File(getCacheDir(),"engine.log");
         ProcessBuilder pb=new ProcessBuilder(binary.getAbsolutePath(),"-m",model.getAbsolutePath(),
             "--host","127.0.0.1","--port",Integer.toString(port),"--api-key",key,
-            "--jinja","--alias","mehir-local","-c","4096","-t","4","-tb","4","-ngl","0","-np","1","-b","128","-ub","64","--reasoning-budget","0","--chat-template-kwargs","{\"enable_thinking\":false}");
+            "--jinja","--alias","mehir-local","-c","4096","-t","4","-tb","4","-ngl","0","-np","1","-b","128","-ub","64","--reasoning","off");
         pb.directory(getFilesDir());pb.redirectErrorStream(true);pb.redirectOutput(log);
         engine=pb.start();
         for(int i=0;i<240;i++){

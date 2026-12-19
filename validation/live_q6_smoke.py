@@ -8,7 +8,8 @@ from mehir_android import run, self_check
 
 
 class LocalHost:
-    def __init__(self):
+    def __init__(self, expected=None):
+        self.expected = expected
         self.calls = []
         self.commands = []
     def engineReady(self):
@@ -16,7 +17,7 @@ class LocalHost:
     def validateCommand(self, cmd):
         cmd = str(cmd)
         self.commands.append(cmd)
-        return cmd.casefold() == "uygulama aç: instagram"
+        return self.expected is not None and cmd.casefold() == self.expected.casefold()
     def complete(self, body):
         body = str(body)
         req = urllib.request.Request(
@@ -41,9 +42,18 @@ print("Calculator result:", json.dumps(value, ensure_ascii=False))
 assert value["command"] is None
 assert any(r["name"]=="calculator" and r["success"] and "391" in r["content"] for r in value["tool_results"])
 assert "391" in value["content"]
-host = LocalHost()
+host = LocalHost("uygulama aç: Instagram")
 value = json.loads(run(host, "Instagram uygulamasını aç.", "[]", "Mehir AI", "", True))
-print("Android proposal:", json.dumps(value, ensure_ascii=False))
+print("Android proposal:", json.dumps(value, ensure_ascii=False), "validated commands:", host.commands)
 assert (value["command"] or "").casefold() == "uygulama aç: instagram"
-assert any(r["name"]=="android_command" and r["success"] for r in value["tool_results"])
+assert any(r["name"]=="android_open_app" and r["success"] for r in value["tool_results"])
+for request, expected, tool in [
+    ("Ayşe'yi telefonla ara.", "ara: Ayşe", "android_call"),
+    ("Her gün 07:30'a alarm kur.", "her gün 07:30 alarm kur", "android_alarm"),
+]:
+    host = LocalHost(expected)
+    value = json.loads(run(host, request, "[]", "Mehir AI", "", True))
+    print("Typed phone proposal:", json.dumps(value, ensure_ascii=False), "validated commands:", host.commands)
+    assert (value["command"] or "").casefold() == expected.casefold()
+    assert any(r["name"]==tool and r["success"] for r in value["tool_results"])
 print("LIVE Q6 AGENT SMOKE PASSED (Linux CPU, tool proposal only; no Android device execution)")

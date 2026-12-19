@@ -1,10 +1,6 @@
 name: OpenUltron real local Q6 validation
 on:
-  push:
-    branches: [ultron-android-integration]
-    paths:
-      - '.github/workflows/ultron-live-model.yml'
-      - 'validation/**'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,32 +15,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Verify complete upstream and package inclusion
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: Prepare exact upstream runtime
         run: |
           test "$(git -C vendor/OpenUltron rev-parse HEAD)" = c80aa57818102074798c1379539412c5e11f9794
           python3 scripts/prepare_ultron.py vendor/OpenUltron app/build/generated/ultron-python
-          gh release download v0.9.0-ultron-preview --pattern MehirAI-0.9.0-ultron-preview.apk --dir "$RUNNER_TEMP"
-          echo '14b38f298e28d6aae62d21e983c738f4eef50d3ee50c8da76741c7eee93f6dda  MehirAI-0.9.0-ultron-preview.apk' | (cd "$RUNNER_TEMP" && sha256sum -c -)
-          python3 - "$RUNNER_TEMP/MehirAI-0.9.0-ultron-preview.apk" <<'PY'
-          import io, sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as apk:
-              files = apk.namelist()
-              entries = []
-              for name in files:
-                  if name.startswith("assets/chaquopy/") and (name.endswith(".imy") or name.endswith(".zip")):
-                      try:
-                          with zipfile.ZipFile(io.BytesIO(apk.read(name))) as content:
-                              entries.extend(content.namelist())
-                      except zipfile.BadZipFile:
-                          pass
-              for module in ("ultron/agents/orchestrator", "ultron/tools/_stubs", "mehir_android"):
-                  assert any(module + ".py" in entry for entry in entries), module
-              print("APK contains the actual upstream agent, tool executor, and Android adapter.")
-          PY
-          rm "$RUNNER_TEMP/MehirAI-0.9.0-ultron-preview.apk"
       - name: Run pinned real Q6 model on Linux CPU
         run: |
           mkdir -p "$RUNNER_TEMP/llama"
@@ -55,7 +29,7 @@ jobs:
           (cd "$RUNNER_TEMP" && echo 'b808caa9b332f272b3ac26601afe13a72aa678f476ffff1a31be91e120ef8600  model.gguf' | sha256sum -c -)
           SERVER=$(find "$RUNNER_TEMP/llama" -type f -name llama-server -print -quit)
           test -x "$SERVER"
-          LD_LIBRARY_PATH="$(dirname "$SERVER"):${LD_LIBRARY_PATH:-}" "$SERVER" -m "$RUNNER_TEMP/model.gguf" --host 127.0.0.1 --port 18080 --api-key smoke-local --alias mehir-local --jinja -c 4096 -t 4 -tb 4 -ngl 0 -np 1 -b 128 -ub 64 --reasoning-budget 0 --chat-template-kwargs '{"enable_thinking":false}' > "$RUNNER_TEMP/llama-live.log" 2>&1 &
+          LD_LIBRARY_PATH="$(dirname "$SERVER"):${LD_LIBRARY_PATH:-}" "$SERVER" -m "$RUNNER_TEMP/model.gguf" --host 127.0.0.1 --port 18080 --api-key smoke-local --alias mehir-local --jinja -c 4096 -t 4 -tb 4 -ngl 0 -np 1 -b 128 -ub 64 --reasoning off > "$RUNNER_TEMP/llama-live.log" 2>&1 &
           PID=$!
           trap 'kill "$PID" 2>/dev/null || true; tail -50 "$RUNNER_TEMP/llama-live.log"' EXIT
           for i in $(seq 1 120); do

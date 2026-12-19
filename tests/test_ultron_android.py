@@ -49,6 +49,20 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(value["command"], "uygulama aç: Instagram")
         self.assertEqual(host.commands, ["uygulama aç: Instagram"])
         self.assertIn("henüz çalıştırılmadı", value["content"])
+    def test_typed_app(self):
+        host = Transport("android_open_app", {"app": "Instagram"})
+        value = json.loads(run(host, "Instagram uygulamasını aç", "[]", "Mehir", "", True))
+        self.assertEqual(value["command"], "uygulama aç: Instagram")
+        self.assertTrue(value["tool_results"][0]["success"])
+    def test_typed_alarm(self):
+        host = Transport("android_alarm", {"time": "07:30", "every_day": True})
+        value = json.loads(run(host, "Her gün 07:30 alarm kur", "[]", "Mehir", "", True))
+        self.assertEqual(value["command"], "her gün 07:30 alarm kur")
+    def test_invalid_alarm(self):
+        host = Transport("android_alarm", {"time": "25:99"})
+        value = json.loads(run(host, "Alarm kur", "[]", "Mehir", "", True))
+        self.assertIsNone(value["command"])
+        self.assertFalse(value["tool_results"][0]["success"])
     def test_deny(self):
         host = Transport("android_command", {"command": "desteklenmeyen"}, False)
         value = json.loads(run(host, "işlem", "[]", "Mehir", "", True))

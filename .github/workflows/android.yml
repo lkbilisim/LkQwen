@@ -22,7 +22,10 @@ concurrency:
   group: lkqwen-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  live-model:
+    uses: ./.github/workflows/ultron-live-model.yml
   build:
+    needs: live-model
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -244,6 +247,21 @@ jobs:
           unzip -l "$APK" | grep "lib/arm64-v8a/libpython3.11.so"
           unzip -l "$APK" | grep "assets/upstream/LICENSE.txt"
           unzip -l "$APK" | grep "assets/upstream/NOTICE.txt"
+          python3 - "$APK" <<'PY'
+          import io, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              entries = []
+              for name in apk.namelist():
+                  if name.startswith("assets/chaquopy/") and (name.endswith(".imy") or name.endswith(".zip")):
+                      try:
+                          with zipfile.ZipFile(io.BytesIO(apk.read(name))) as content:
+                              entries.extend(content.namelist())
+                      except zipfile.BadZipFile:
+                          pass
+              for module in ("ultron/agents/orchestrator", "ultron/tools/_stubs", "mehir_android"):
+                  assert any(module + ".py" in entry for entry in entries), module
+              print("APK contains actual upstream agent, tool executor, and Android adapter.")
+          PY
           unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libmehirwhisper.so'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libvosk.so'
@@ -255,7 +273,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-0.9.0-ultron-preview.apk
+          cp "$APK" dist/MehirAI-0.9.1-ultron-preview.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -274,9 +292,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.9.0-ultron-preview
+          TAG=v0.9.1-ultron-preview
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-0.9.0-ultron-preview.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-0.9.1-ultron-preview.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/MehirAI-0.9.0-ultron-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.0 · OpenUltron Android Preview" --notes "Pinned OpenUltron source integration, actual upstream Python agent and tool executor, native local model and Android command adapter. Build and contract tests passed. Existing voice subsystem is unchanged; physical device, wake-word and performance tests remain pending." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.9.1-ultron-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.1 · OpenUltron Android Preview" --notes "Pinned OpenUltron source integration, actual upstream Python agent and tool executor, native local model and Android command adapter. Build, contract tests, actual Q6 Linux CPU tool-call tests and APK source inclusion checks passed. Existing voice subsystem is unchanged; physical device, wake-word and performance tests remain pending." --prerelease
           fi

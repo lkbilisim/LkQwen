@@ -34,3 +34,12 @@ değiştirilmemiştir.
 `tests/test_ultron_android.py` gerçek upstream ajan/aracı Python'da çalıştırır;
 yerel model yanıtları bu sözleşme testinde simüledir. APK derlemesi, lint ve
 imza kontrolü ayrı CI kapılarıdır; fiziksel Android cihaz testi değildir.
+
+## 0.9.1 gerçek model denetimi
+0.9.0 derlenmesi, APK içeriği ve Python sözleşme testleri geçti. Ancak Linux
+CPU üzerinde gerçek Q6 modelinde hesaplama başarılıyken serbest biçimli
+Android uygulama isteği doğrulamayı geçemedi. Bu nedenle Android uygulama
+açma, kişi arama, saatli alarm ve diğer komutlar için ayrı şemalı upstream
+BaseTool adaptörleri tanımlandı. Gerçek Q6 üzerinde bu araçlara ilişkin
+model testleri artık derlemenin zorunlu önkoşuludur. Gerçek Android cihaz
+eylemleri/yetkileri ve mikrofon performansı hâlâ fiziksel test gerektirir.
