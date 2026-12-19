@@ -29,7 +29,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
@@ -58,7 +58,7 @@ jobs:
       - name: Android SDK
         run: |
           command -v sdkmanager
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - name: Reuse verified unchanged v0.6.0 voice engine and models
         id: reuse_voice
         env:
@@ -199,6 +199,8 @@ jobs:
       - name: Android static lint audit
         id: lint
         run: gradle --no-daemon :app:lintDebug
+      - name: Reject unexpected Android lint warnings
+        run: python3 tests/check_lint.py app/build/reports/lint-results-debug.xml
       - name: Verify APK
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
@@ -213,7 +215,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-0.7.3.apk
+          cp "$APK" dist/MehirAI-0.7.4.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -232,11 +234,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.7.3-mehir
+          TAG=v0.7.4-mehir
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-0.7.3.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-0.7.4.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/MehirAI-0.7.3.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.7.3 · Tam sistem denetimi" \
-              --notes "ARM64 Android assistant preview. Full source audit: strict Turkish alarm/duration parsing, compound/informational command guards, model-inferred action review, microphone lifecycle and stale command fixes, wake fallback throttling, model backup SHA-256 verification, speech output resilience, notification privacy and report encoding updates, natural map/web search, spoken percentages and Android lint permission/manifest fixes. Qwen3.5-2B Q6_K is downloaded separately. Custom visible assistant identity, model filename-independent import, local neural Turkish voice, emoji/markup cleanup, continued voice session and echo-aware interruption. Android device tests pending. Notification access still requires consent and Play Protect may block sideloaded permission use. Full provider OAuth pending; device tests pending. Debug signature may differ; preserve model/data before uninstall." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.7.4.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.7.4 · Lint ve performans temizliği" \
+              --notes "ARM64 Android assistant preview. Lint follow-up: localized status resources, cached vector paths, Android storage allocation checks, application-scoped voice engine, explicit backup exclusions, async Gmail credentials, Android API 36 target, plus prior audit: strict Turkish alarm/duration parsing, compound/informational command guards, model-inferred action review, microphone lifecycle and stale command fixes, wake fallback throttling, model backup SHA-256 verification, speech output resilience, notification privacy and report encoding updates, natural map/web search, spoken percentages and Android lint permission/manifest fixes. Qwen3.5-2B Q6_K is downloaded separately. Custom visible assistant identity, model filename-independent import, local neural Turkish voice, emoji/markup cleanup, continued voice session and echo-aware interruption. Android device tests pending. Notification access still requires consent and Play Protect may block sideloaded permission use. Full provider OAuth pending; device tests pending. Debug signature may differ; preserve model/data before uninstall." --prerelease
           fi

@@ -40,7 +40,7 @@ public final class VoiceService extends Service {
     static void request(Context context,String action){
         Intent i=new Intent(context,VoiceService.class).setAction(action);
         if(STOP.equals(action))context.stopService(i);
-        else if(Build.VERSION.SDK_INT>=26)context.startForegroundService(i);else context.startService(i);
+        else context.startForegroundService(i);
     }
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int id){
@@ -56,7 +56,7 @@ public final class VoiceService extends Service {
             NotificationManager n=getSystemService(NotificationManager.class);
             n.createNotificationChannel(new NotificationChannel("mehir_voice",name()+" · Sesli asistan",NotificationManager.IMPORTANCE_LOW));
             n.createNotificationChannel(new NotificationChannel("mehir_ready",name()+" · Hazır komutlar",NotificationManager.IMPORTANCE_DEFAULT));
-            if(Build.VERSION.SDK_INT>=29)startForeground(ONGOING,notice("Ses motorları hazırlanıyor…",true),ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            if(Build.VERSION.SDK_INT>=30)startForeground(ONGOING,notice("Ses motorları hazırlanıyor…",true),ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(ONGOING,notice("Ses motorları hazırlanıyor…",true));
         }catch(RuntimeException ex){VoiceBridge.status("Android mikrofon hizmetini başlatamadı.");stopSelf();return START_NOT_STICKY;}
         if(!alive){alive=true;running=true;thread=new Thread(this::loop,"mehir-voice");thread.start();}

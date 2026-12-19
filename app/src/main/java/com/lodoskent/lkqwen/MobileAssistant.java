@@ -122,9 +122,10 @@ final class MobileAssistant {
         manager.getMemoryInfo(m);
         BatteryManager battery=(BatteryManager)activity.getSystemService(Context.BATTERY_SERVICE);
         int charge=battery==null?-1:battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        return String.format(TR,"Cihaz: %s\nAndroid: %s\nPil: %s\nRAM: %.1f GB toplam / %.1f GB kullanılabilir\nBoş uygulama depolama alanı: %.1f GB",
+        long free=StorageSpace.available(activity.getFilesDir());
+        return String.format(TR,"Cihaz: %s\nAndroid: %s\nPil: %s\nRAM: %.1f GB toplam / %.1f GB kullanılabilir\nBoş uygulama depolama alanı: %s",
                 Build.MODEL,Build.VERSION.RELEASE,(charge>=0&&charge<=100?"%"+charge:"bilinmiyor"),
-                m.totalMem/1e9,m.availMem/1e9,activity.getFilesDir().getUsableSpace()/1e9);
+                m.totalMem/1e9,m.availMem/1e9,free<0?"bilinmiyor":String.format(TR,"%.1f GB",free/1e9));
     }
     /** Call only for explicit user input or an approved, validated model proposal. */
     boolean handle(String input,Consumer<String> result){

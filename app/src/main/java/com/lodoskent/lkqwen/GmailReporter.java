@@ -59,7 +59,9 @@ final class GmailReporter {
         try{return new String(b,StandardCharsets.UTF_8);}finally{Arrays.fill(b,(byte)0);}
     }
     void disconnect()throws Exception{
-        prefs.edit().clear().commit();KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(ks.containsAlias(KEY_ALIAS))ks.deleteEntry(KEY_ALIAS);
+        boolean stored=prefs.edit().clear().commit();
+        KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(ks.containsAlias(KEY_ALIAS))ks.deleteEntry(KEY_ALIAS);
+        if(!stored)throw new IOException("Bağlantı kaydının temizlendiği doğrulanamadı.");
     }
     void cancel(){
         cancelled.set(true);

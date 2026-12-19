@@ -23,11 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Shared app-private, entirely local speech output. No cloud, synthesis worker never blocks UI. */
 final class SpeechOutput {
-    private static SpeechOutput instance;
-    static synchronized SpeechOutput get(Context context){
-        if(instance==null)instance=new SpeechOutput(context.getApplicationContext());
-        return instance;
-    }
+    static SpeechOutput get(Context context){return ((MehirApplication)context.getApplicationContext()).speech();}
     private static final String DIR="neural/";
     private final Context context;
     private final SharedPreferences prefs;
@@ -42,7 +38,7 @@ final class SpeechOutput {
     private int greetingSid=-1;
     private volatile TextToSpeech fallback;
     private volatile boolean fallbackReady;
-    private SpeechOutput(Context c){context=c;prefs=c.getSharedPreferences("MainActivity",Context.MODE_PRIVATE);}
+    SpeechOutput(Context c){context=c;prefs=c.getSharedPreferences("MainActivity",Context.MODE_PRIVATE);}
     boolean enabled(){return prefs.getBoolean("speak",true);}
     boolean neuralAllowed(){return prefs.getBoolean("neural_terms_accepted",false);}
     boolean active(){return active;}

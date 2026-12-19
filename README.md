@@ -1,3 +1,19 @@
+# Mehir AI Mobil 0.7.4 — lint ve performans temizliği
+
+0.7.3 Android lint raporundaki 50 uyarı tek tek ele alındı; herhangi bir lint kuralı topluca kapatılmadı.
+
+- 36 SetTextI18n uyarısı: durum metinleri Android string kaynaklarına ve biçimlendirme parametrelerine taşındı. Türkçe görünüm korunur.
+- 4 DrawAllocation + ViewConstructor: ikon geometrileri View oluşturulurken hazırlanır; çizim sırasında Path veya koordinat dizisi oluşturulmaz. Standart View kurucuları eklendi.
+- InlinedApi + ObsoleteSdkInt: mikrofon foreground service tipi API 30 ve üstünde kullanılır; minSdk 26 altında kalan erişilemez dal kaldırıldı.
+- StaticFieldLeak: ses motorunun sahipliği uygulama nesnesine taşındı; Activity/Service referansı statik alanda tutulmaz.
+- UsableSpace: gerçek boş alan StatFs ile okunur, model aktarımında StorageManager ile ayrılabilir alan denetlenir.
+- ApplySharedPref: Gmail hesap silme işleminin disk yazımı doğrulanır; kayıt/silme Keystore ve disk işlemleri UI dışında çalışır.
+- DataExtractionRules: özel uygulama verileri için Android 12+ bulut yedeği ve cihaz aktarımı açıkça dışlandı. Kullanıcının paylaşılan klasörde oluşturduğu model yedeği değişmez.
+- OldTargetApi: derleme ve hedef Android API 36'ya yükseltildi (AGP 8.11.1/Gradle 8.13). minSdk 26, ARM64 modeli ve native motorlar korundu. Android 16 ve üzeri fiziksel cihaz davranış testleri ayrıca gerekir.
+- ChromeOsAbiSupport: ARM64 telefon dağıtımının kapsamı gereği x86_64 Chromebook sürümü bu APK'da yoktur. Bu platform uyarısı lint raporunda görünür ve saklanır. Hedef API uyarısı yeni bir Android sürümü dolayısıyla sürerse, API yükseltimi ayrı cihaz testine bırakılır. CI, bu iki açık kapsam bulgusu dışında kalan her uyarı veya hatayı reddeder; tüm lint raporu artefakttır.
+
+---
+
 # Mehir AI Mobil 0.7.3 — tam sistem denetimi (son doğrulama)
 
 - 0.7.2 denetimi üzerine harita/web araması ile telefon araması ayrıldı; sözlü yüzde değerleri (elli, altmış, yüz) ses ve parlaklıkta işlenir. Eksik SMS/etkinlik komutlarında doğru örnek istenir.

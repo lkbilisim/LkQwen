@@ -45,49 +45,80 @@ final class Skin {
         private final String type;
         private int tint;
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path[] strokes;
         private float iconDp=24;
-        Glyph(Context c,String type,int color){super(c);this.type=type;this.tint=color;
-            setFocusable(false);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        public Glyph(Context c){this(c,(android.util.AttributeSet)null);}
+        public Glyph(Context c,android.util.AttributeSet attrs){this(c,attrs,0);}
+        public Glyph(Context c,android.util.AttributeSet attrs,int defStyle){super(c,attrs,defStyle);type="info";tint=WHITE;strokes=geometry(type);init();}
+        Glyph(Context c,String type,int color){super(c);this.type=type;this.tint=color;strokes=geometry(type);init();}
+        private void init(){setFocusable(false);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        private static Path poly(float... xy){
+            Path path=new Path();path.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);return path;
+        }
+        private static Path[] geometry(String type){
+            switch(type){
+                case "gear": {
+                    Path q=new Path();for(int i=0;i<32;i++){double a=Math.PI*2*i/32-Math.PI/2;float r=(i%4==0||i%4==3)?9.5f:7.2f;float x=12+(float)Math.cos(a)*r,y=12+(float)Math.sin(a)*r;if(i==0)q.moveTo(x,y);else q.lineTo(x,y);}q.close();return new Path[]{q};
+                }
+                case "layers":return new Path[]{poly(2,8,12,2,22,8,12,14,2,8),poly(2,12,12,18,22,12),poly(2,16,12,22,22,16)};
+                case "download":return new Path[]{poly(7,9,12,14,17,9),poly(3,15,3,21,21,21,21,15)};
+                case "notes":return new Path[]{poly(4,2,19,2,19,15,12,22,4,22,4,2),poly(12,22,12,15,19,15)};
+                case "task":return new Path[]{poly(7,15,10,18,17,12)};
+                case "chat": {
+                    Path q=new Path();q.moveTo(7,3);q.cubicTo(1,3,0,12,5,15);q.lineTo(4,21);q.lineTo(11,17);q.lineTo(16,17);q.cubicTo(24,17,25,3,17,3);q.close();return new Path[]{q};
+                }
+                case "attachment": {
+                    Path q=new Path();q.moveTo(8,12);q.lineTo(15,5);q.cubicTo(19,1,23,6,19,10);q.lineTo(9,20);q.cubicTo(3,25,-1,17,4,12);q.lineTo(13,3);return new Path[]{q,poly(8,16,16,8)};
+                }
+                case "send":{Path q=poly(3,3,22,12,3,21,6,13,15,12,6,11);q.close();return new Path[]{q};}
+                case "clock":return new Path[]{poly(12,6,12,12,16,15)};
+                case "bluetooth":return new Path[]{poly(12,2,18,8,7,18),poly(7,6,18,16,12,22,12,2)};
+                case "volume":return new Path[]{poly(3,9,7,9,12,5,12,19,7,15,3,15,3,9)};
+                case "trash":return new Path[]{poly(5,6,6,22,18,22,19,6),poly(9,6,9,2,15,2,15,6)};
+                case "chevron":return new Path[]{poly(9,5,16,12,9,19)};
+                case "check":return new Path[]{poly(4,12,10,18,20,6)};
+                default:return new Path[0];
+            }
+        }
         Glyph size(float v){iconDp=v;return this;}
         void color(int color){tint=color;invalidate();}
         private void line(Canvas c,float x,float y,float ex,float ey){c.drawLine(x,y,ex,ey,p);}
         private void circle(Canvas c,float x,float y,float r){c.drawCircle(x,y,r,p);}
         private void round(Canvas c,float x,float y,float w,float h,float r){c.drawRoundRect(x,y,x+w,y+h,r,r,p);}
-        private void path(Canvas c,float... xy){
-            Path q=new Path();q.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)q.lineTo(xy[i],xy[i+1]);c.drawPath(q,p);
-        }
+        private void path(Canvas c,int index){c.drawPath(strokes[index],p);}
+        private void paths(Canvas c){for(Path q:strokes)c.drawPath(q,p);}
         @Override protected void onDraw(Canvas c){super.onDraw(c);float sz=Math.min(dp(getContext(),iconDp),Math.min(getWidth()-getPaddingLeft()-getPaddingRight(),getHeight()-getPaddingTop()-getPaddingBottom()));
             if(sz<=0)return;c.save();c.translate((getWidth()-sz)/2f,(getHeight()-sz)/2f);c.scale(sz/24f,sz/24f);
             p.setColor(tint);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
             switch(type){
                 case "gear": {
-                    Path q=new Path();for(int i=0;i<32;i++){double a=Math.PI*2*i/32-Math.PI/2;float r=(i%4==0||i%4==3)?9.5f:7.2f;float x=12+(float)Math.cos(a)*r,y=12+(float)Math.sin(a)*r;if(i==0)q.moveTo(x,y);else q.lineTo(x,y);}q.close();c.drawPath(q,p);circle(c,12,12,3.4f);break;
+                    paths(c);circle(c,12,12,3.4f);break;
                 }
-                case "layers":path(c,2,8,12,2,22,8,12,14,2,8);path(c,2,12,12,18,22,12);path(c,2,16,12,22,22,16);break;
-                case "download":line(c,12,2,12,14);path(c,7,9,12,14,17,9);path(c,3,15,3,21,21,21,21,15);break;
+                case "layers":paths(c);break;
+                case "download":line(c,12,2,12,14);paths(c);break;
                 case "phone":round(c,5,2,14,20,2.5f);line(c,9,5,15,5);line(c,10,19,14,19);break;
-                case "notes":path(c,4,2,19,2,19,15,12,22,4,22,4,2);path(c,12,22,12,15,19,15);line(c,7,6,16,6);line(c,7,10,16,10);break;
-                case "task":round(c,2.5f,5,19,16,2);line(c,2.5f,10,21.5f,10);line(c,7,2,7,8);line(c,17,2,17,8);path(c,7,15,10,18,17,12);break;
+                case "notes":paths(c);line(c,7,6,16,6);line(c,7,10,16,10);break;
+                case "task":round(c,2.5f,5,19,16,2);line(c,2.5f,10,21.5f,10);line(c,7,2,7,8);line(c,17,2,17,8);paths(c);break;
                 case "chat": {
-                    Path q=new Path();q.moveTo(7,3);q.cubicTo(1,3,0,12,5,15);q.lineTo(4,21);q.lineTo(11,17);q.lineTo(16,17);q.cubicTo(24,17,25,3,17,3);q.close();c.drawPath(q,p);p.setStyle(Paint.Style.FILL);circle(c,8,10,0.9f);circle(c,12,10,0.9f);circle(c,16,10,0.9f);break;
+                    paths(c);p.setStyle(Paint.Style.FILL);circle(c,8,10,0.9f);circle(c,12,10,0.9f);circle(c,16,10,0.9f);break;
                 }
                 case "tools":for(int y=0;y<2;y++)for(int x=0;x<2;x++)round(c,3+x*10,3+y*10,7.5f,7.5f,1.5f);break;
                 case "attachment": {
-                    Path q=new Path();q.moveTo(8,12);q.lineTo(15,5);q.cubicTo(19,1,23,6,19,10);q.lineTo(9,20);q.cubicTo(3,25,-1,17,4,12);q.lineTo(13,3);c.drawPath(q,p);path(c,8,16,16,8);break;
+                    paths(c);break;
                 }
                 case "mic":round(c,8,2,8,13,4);c.drawArc(4,7,20,20,0,180,false,p);line(c,12,20,12,23);line(c,9,23,15,23);break;
-                case "send":p.setStyle(Paint.Style.FILL);{Path q=new Path();q.moveTo(3,3);q.lineTo(22,12);q.lineTo(3,21);q.lineTo(6,13);q.lineTo(15,12);q.lineTo(6,11);q.close();c.drawPath(q,p);}break;
+                case "send":p.setStyle(Paint.Style.FILL);paths(c);break;
                 case "stop":p.setStyle(Paint.Style.FILL);round(c,6,6,12,12,2);break;
-                case "clock":circle(c,12,12,9);path(c,12,6,12,12,16,15);break;
+                case "clock":circle(c,12,12,9);paths(c);break;
                 case "apps":for(int y=0;y<3;y++)for(int x=0;x<3;x++){p.setStyle(Paint.Style.FILL);circle(c,5+x*7,5+y*7,1.6f);}break;
                 case "wifi":c.drawArc(-1,3,25,29,225,90,false,p);c.drawArc(4,8,20,24,225,90,false,p);circle(c,12,19,1.1f);break;
-                case "bluetooth":path(c,12,2,18,8,7,18);path(c,7,6,18,16,12,22,12,2);break;
+                case "bluetooth":paths(c);break;
                 case "search":circle(c,10,10,6.5f);line(c,15,15,21,21);break;
-                case "volume":path(c,3,9,7,9,12,5,12,19,7,15,3,15,3,9);c.drawArc(10,7,20,17,-60,120,false,p);c.drawArc(7,3,25,21,-58,116,false,p);break;
-                case "trash":path(c,5,6,6,22,18,22,19,6);line(c,3,6,21,6);path(c,9,6,9,2,15,2,15,6);line(c,10,10,10,18);line(c,14,10,14,18);break;
+                case "volume":paths(c);c.drawArc(10,7,20,17,-60,120,false,p);c.drawArc(7,3,25,21,-58,116,false,p);break;
+                case "trash":path(c,0);line(c,3,6,21,6);path(c,1);line(c,10,10,10,18);line(c,14,10,14,18);break;
                 case "plus":line(c,12,4,12,20);line(c,4,12,20,12);break;
-                case "chevron":path(c,9,5,16,12,9,19);break;
-                case "check":path(c,4,12,10,18,20,6);break;
+                case "chevron":paths(c);break;
+                case "check":paths(c);break;
                 case "info":circle(c,12,12,9);line(c,12,11,12,17);p.setStyle(Paint.Style.FILL);circle(c,12,7,0.9f);break;
                 default:circle(c,12,12,8);break;
             }
