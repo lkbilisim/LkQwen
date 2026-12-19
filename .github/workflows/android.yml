@@ -7,16 +7,19 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main]
+    branches: [main, ultron-android-integration]
     paths:
       - 'app/**'
       - 'tests/**'
+      - 'scripts/**'
+      - 'vendor/**'
+      - '.gitmodules'
       - '*.gradle'
       - '.github/workflows/android.yml'
 permissions:
   contents: write
 concurrency:
-  group: lkqwen-android-main
+  group: lkqwen-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -24,6 +27,16 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare complete pinned upstream Python package and test bridge
+        run: |
+          test "$(git -C vendor/OpenUltron rev-parse HEAD)" = c80aa57818102074798c1379539412c5e11f9794
+          python3 scripts/prepare_ultron.py vendor/OpenUltron app/build/generated/ultron-python --assets app/src/main/assets/upstream
+          PYTHONPATH=app/build/generated/ultron-python:app/src/main/python python3 tests/test_ultron_android.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -228,6 +241,9 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           unzip -tq "$APK"
+          unzip -l "$APK" | grep "lib/arm64-v8a/libpython3.11.so"
+          unzip -l "$APK" | grep "assets/upstream/LICENSE.txt"
+          unzip -l "$APK" | grep "assets/upstream/NOTICE.txt"
           unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libmehirwhisper.so'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libvosk.so'
@@ -239,7 +255,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-0.8.0.apk
+          cp "$APK" dist/MehirAI-0.9.0-ultron-preview.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -252,17 +268,15 @@ jobs:
           name: MehirAI-Android-Lint
           path: app/build/reports/lint-results-debug.*
           if-no-files-found: warn
-      - name: Publish direct APK download
-        if: github.ref == 'refs/heads/main'
+      - name: Publish verified-build preview (not device-tested)
+        if: github.ref == 'refs/heads/ultron-android-integration'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.8.0-mehir
+          TAG=v0.9.0-ultron-preview
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-0.8.0.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-0.9.0-ultron-preview.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/MehirAI-0.8.0.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.8.0 · Asistan çekirdeği" \
-              --notes "Independent Android ARM64 assistant. Redesigned standby: explicit one-time three-utterance acoustic wake profile; no Vosk, Whisper or LLM transcription in standby. Voice acknowledgement and explicit conversation boundary. Private reports use actual authorized provider data, deterministic extractive priority hints and no generated mail claims; Turkish mail/device intent regression tests. Existing local Q6 model and appearance retained. Synthetic speech and native/Android lint gates are required; real microphone, lock-screen and phone tests pending. One-time enrollment is not identity authentication and other speakers are not guaranteed. Debug signature may differ; preserve model/data before uninstall." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.9.0-ultron-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.0 · OpenUltron Android Preview" --notes "Pinned OpenUltron source integration, actual upstream Python agent and tool executor, native local model and Android command adapter. Build and contract tests passed. Existing voice subsystem is unchanged; physical device, wake-word and performance tests remain pending." --prerelease
           fi

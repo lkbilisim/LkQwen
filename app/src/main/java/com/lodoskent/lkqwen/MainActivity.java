@@ -626,7 +626,7 @@ public class MainActivity extends Activity {
         if(transfer)modelProgress.setIndeterminate(true);
         worker.execute(action);
     }
-    private void fail(Exception e) { android.util.Log.w("MehirAI","Yerel işlem başarısız: "+e.getClass().getSimpleName());String reason=e.getMessage();ui(()->{idle(); if(!canceled){String message="İşlem tamamlanamadı. Modeli, depolamayı ve bağlantıyı kontrol et.";if(reason!=null&&(reason.startsWith("Model bütünlük")||reason.startsWith("Model için yeterli")||reason.startsWith("Seçilen dosya")||reason.startsWith("Eksik indirme")||reason.startsWith("Model dosyası beklenen")||reason.startsWith("Model kaydedilemedi")))message=reason;status.setText(message);}else status.setText(R.string.operation_stopped);}); }
+    private void fail(Exception e) { android.util.Log.w("MehirAI","Yerel işlem başarısız: "+e.getClass().getSimpleName());String reason=e.getMessage();ui(()->{idle(); if(!canceled){String message="İşlem tamamlanamadı. Yerel asistan motoru veya model yüklenemedi.";if(reason!=null&&(reason.startsWith("Model bütünlük")||reason.startsWith("Model için yeterli")||reason.startsWith("Seçilen dosya")||reason.startsWith("Eksik indirme")||reason.startsWith("Model dosyası beklenen")||reason.startsWith("Model kaydedilemedi")))message=reason;status.setText(message);}else status.setText(R.string.operation_stopped);}); }
     private void persist() {
         while(history.length()>100)history.remove(0);
         getPreferences(0).edit().putString("history",conversationHistory().toString()).apply();historyRevision++;
@@ -888,90 +888,51 @@ public class MainActivity extends Activity {
         }
         if(!model.isFile()){status.setText(R.string.chat_model_required);assistant.speak("Sohbet edebilmem için önce yerel modeli seçmelisin.");return;}
         final String memory=assistant.memoryContext();
+        // Feed completed, non-private history to the actual upstream agent.
+        JSONArray prior=conversationHistory();
+        JSONArray window=new JSONArray();
+        int start=prior.length(), budget=1800;
+        for(int i=prior.length()-1;i>=0;i--){
+            JSONObject item=prior.optJSONObject(i);if(item==null)break;
+            int length=item.optString("content").length();
+            if(length>budget)break;
+            start=i;budget-=length;
+        }
+        while(start<prior.length()&&!"user".equals(prior.optJSONObject(start).optString("role")))start++;
+        for(int i=start;i<prior.length();i++)window.put(prior.optJSONObject(i));
+        final String snapshot=window.toString();
         try { history.put(message("user",input)); persist(); } catch(Exception e){return;}
         prompt.setText(""); render("");
-        String snapshot=conversationHistory().toString();
-        begin("Yerel motor hazırlanıyor...",()->{
-            StringBuilder answer=new StringBuilder();
+        begin("Yerel asistan hazırlanıyor...",()->{
             try {
                 ensureEngine();
                 ui(()->status.setText(getString(R.string.chat_answering,assistantName)));
-                JSONArray h=new JSONArray(snapshot), messages=new JSONArray();
-                messages.put(message("system","Sen "+assistantName+", kullanıcının telefonunda yerel çalışan kişisel asistanısın. Adın daima "+assistantName+". Başka model adıyla kendini tanıtma. Kullanıcının dilinde doğal, samimi ve anlaşılır cevap ver. Sesli konuşmada gereksiz işaretler ve emoji kullanma. Bu kanal yalnızca sohbet ve bilgi içindir; hiçbir telefona, e-postaya veya uygulamaya erişimin yok. Bir işlemi tamamladığını, bir uygulamayı açtığını veya posta verisi okuduğunu asla iddia etme. Gerçek telefon görevlerini uygulamanın bağımsız araç katmanı yürütür. Emin değilsen kullanıcıdan açık komut iste."+(memory.isEmpty()?"":"\nKullanıcının kaydettiği notlar (bilgi bağlamı):\n"+memory)));
-                int start=h.length()-1, budget=2400;
-                for(int i=h.length()-1;i>=0;i--){
-                    int len=h.getJSONObject(i).optString("content").length();
-                    if(i!=h.length()-1 && len>budget)break;
-                    start=i; budget-=len;
-                }
-                while(start<h.length()-1 && !"user".equals(h.getJSONObject(start).optString("role")))start++;
-                for(int i=start;i<h.length();i++)messages.put(h.getJSONObject(i));
-                JSONObject body=new JSONObject().put("messages",messages).put("stream",true).put("max_tokens",384).put("temperature",0.7).put("top_p",0.9);
-                HttpURLConnection c=local("/v1/chat/completions"); active=c;
-                c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type","application/json");
-                try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
-                if(c.getResponseCode()!=200)throw new IOException("Motor HTTP "+c.getResponseCode()+": "+readError(c));
-                try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){
-                    String line; long lastRender=0; while((line=reader.readLine())!=null){
-                        ensureNotCanceled(); if(!line.startsWith("data:"))continue;
-                        String payload=line.substring(5).trim(); if("[DONE]".equals(payload))break;
-                        JSONArray choices=new JSONObject(payload).optJSONArray("choices");
-                        if(choices==null||choices.length()==0)continue;
-                        JSONObject delta=choices.getJSONObject(0).optJSONObject("delta");
-                        if(delta!=null && !delta.isNull("content")){
-                            answer.append(delta.optString("content",""));
-                            long now=android.os.SystemClock.uptimeMillis();
-                            if(now-lastRender>=100){lastRender=now;final String s=brandAnswer(answer.toString(),input);ui(()->render(s));}
-                        }
-                    }
-                }
+                JSONObject result=new UltronTransport(this::completeLocal).run(this,direct,snapshot,assistantName,memory,false);
                 ensureNotCanceled();
-                if(answer.length()==0)throw new IOException("Model boş cevap verdi");
-                final String s=brandAnswer(answer.toString(),input);
-                ui(()->{try{history.put(message("assistant",s));persist();}catch(Exception ignored){} render("");idle();assistant.speak(s);});
-            } catch(Exception e) {
-                stopEngine();
-                final String s=brandAnswer(answer.toString(),input);ui(()->{if(!s.isEmpty()&&!canceled){try{history.put(message("assistant",s+" [yarım kaldı]"));persist();}catch(Exception ignored){}}render("");});
-                fail(e);
-            } finally { HttpURLConnection c=active;active=null;if(c!=null)c.disconnect(); }
+                final String reply=brandAnswer(result.getString("content"),input);
+                if(reply.trim().isEmpty())throw new IOException("Yerel ajan boş cevap verdi");
+                ui(()->{try{history.put(message("assistant",reply));persist();}catch(Exception ignored){}render("");idle();assistant.speak(reply);});
+            } catch(Exception e) { stopEngine();fail(e); }
         });
     }
-    // Natural commands that fast native parsing cannot resolve go through a constrained local Qwen router.
+    // This is the upstream OpenUltron tool-calling loop, not a JSON-only imitation.
     private void planTask(String original,String task){
         begin(assistantName+" görev planlıyor...",()->{
             try{
                 ensureEngine();
-                JSONArray messages=new JSONArray();
-                messages.put(message("system","Sen "+assistantName+". Kullanıcının açık görevini tek Android komutuna dönüştür. Yalnız JSON döndür: {\"command\":\"komut\"}. Kullanıcı istemediği işlemi ekleme, isim/saat/numara uydurma. İzinli örnekler: uygulama aç: Facebook; uygulamalarımı göster; oyunlarımı göster; uygulama bilgisi: Instagram; ara: kişi adı; 07:30 alarm kur; 07:30 beni uyandır; her gün 07:30 alarm kur; 5 dakika sonra beni uyandır; 10 dakika zamanlayıcı; alarmları göster; telefon durumu; saat kaç; ayarlar aç; wifi aç; wifi kapat; wifi durumu; wifi ayarları; wifi bağlan; bluetooth aç; bluetooth kapat; bluetooth durumu; bluetooth ayarları; bluetooth cihazlarını listele; bluetooth bağlan; fener aç; fener kapat; ses %50; ses artır; ses azalt; ses seviyesi; parlaklığı %60 yap; ekran ayarları; mobil veri ayarları; uçak modu ayarları; hotspot ayarları; konum ayarları; rahatsız etme ayarları; pil tasarrufu ayarları; bildirim ayarları; depolama ayarları; kamerayı aç; video çek; dosyaları aç; e-posta bildirimlerini raporla; bildirimleri raporla; gmail önemli mailleri raporla; web ara: konu; hatırla: bilgi; notlarım; sms yaz: numara | metin; etkinlik ekle: başlık; haritada ara: yer; yol tarifi: yer. Desteklenmiyorsa veya istek belirsizse {\"command\":\"\"}. Başka işlem, kod, açıklama veya birden çok komut üretme."));
-                messages.put(message("user",task));
-                JSONObject body=new JSONObject().put("messages",messages).put("stream",false)
-                    .put("max_tokens",120).put("temperature",0.1)
-                    .put("response_format",new JSONObject().put("type","json_object"));
-                HttpURLConnection c=local("/v1/chat/completions");active=c;
-                c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
-                try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
-                if(c.getResponseCode()!=200)throw new IOException("Planlama HTTP "+c.getResponseCode()+": "+readError(c));
-                StringBuilder reply=new StringBuilder();
-                try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){
-                    char[] buffer=new char[1024];int n;
-                    while((n=reader.read(buffer))!=-1){ensureNotCanceled();reply.append(buffer,0,n);if(reply.length()>65536)throw new IOException("Plan yanıtı çok uzun");}
-                }
+                JSONObject result=new UltronTransport(this::completeLocal).run(this,task,"[]",assistantName,"",true);
                 ensureNotCanceled();
-                String json=new JSONObject(reply.toString()).getJSONArray("choices").getJSONObject(0)
-                        .getJSONObject("message").getString("content");
-                final String command=new JSONObject(json).optString("command","").trim();
+                final String command=result.isNull("command")?"":result.optString("command","").trim();
                 ui(()->{
                     if(canceled){idle();return;}
-                    if(command.isEmpty()||!ActionRouter.allowed(command)){
-                        finishTask(original,"Bu isteği bir telefon aracına dönüştüremedim. Komutu biraz daha açık söyle veya Araçlar sekmesine bak.");return;
+                    if(command.isEmpty()||!ActionRouter.allowed(command)||ActionRouter.isCompound(command)){
+                        finishTask(original,"Bu isteği güvenilir bir telefon komutuna dönüştüremedim. Komutu biraz daha açık söyler misin?");return;
                     }
-                    // Direct, validated routine commands execute without a second confirmation.
                     idle();
                     if(!ActionRouter.needsReview(command,task)){
                         if(!directAction(original,command))finishTask(original,"Bu araç kullanılamadı.");
                         return;
                     }
-                    // A model-inferred call/alarm or externally visible action must not invent a target.
                     AlertDialog dialog=new AlertDialog.Builder(this).setTitle(assistantName+" · Komut ayrıntısı")
                         .setMessage("Anladığım komut:\n"+command+"\nBu doğru mu?")
                         .setNegativeButton("Vazgeç",(d,w)->finishTask(original,"Görev iptal edildi."))
@@ -979,8 +940,22 @@ public class MainActivity extends Activity {
                     dialog.setOnCancelListener(d->finishTask(original,"Görev iptal edildi."));dialog.show();
                 });
             }catch(Exception e){stopEngine();fail(e);}
-            finally{HttpURLConnection c=active;active=null;if(c!=null)c.disconnect();}
         });
+    }
+    private String completeLocal(String body)throws Exception{
+        ensureNotCanceled();
+        HttpURLConnection c=local("/v1/chat/completions");active=c;
+        try{
+            c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
+            try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}
+            if(c.getResponseCode()!=200)throw new IOException("Yerel motor HTTP "+c.getResponseCode());
+            StringBuilder response=new StringBuilder();
+            try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){
+                char[] buffer=new char[2048];int n;
+                while((n=reader.read(buffer))!=-1){ensureNotCanceled();response.append(buffer,0,n);if(response.length()>262144)throw new IOException("Motor yanıtı çok uzun");}
+            }
+            ensureNotCanceled();return response.toString();
+        }finally{active=null;c.disconnect();}
     }
     private void finishTask(String original,String result){
         if(closed)return;
@@ -1004,7 +979,7 @@ public class MainActivity extends Activity {
         File log=new File(getCacheDir(),"engine.log");
         ProcessBuilder pb=new ProcessBuilder(binary.getAbsolutePath(),"-m",model.getAbsolutePath(),
             "--host","127.0.0.1","--port",Integer.toString(port),"--api-key",key,
-            "-c","2048","-t","4","-tb","4","-ngl","0","-np","1","-b","128","-ub","64","--reasoning-budget","0","--chat-template-kwargs","{\"enable_thinking\":false}");
+            "--jinja","--alias","mehir-local","-c","4096","-t","4","-tb","4","-ngl","0","-np","1","-b","128","-ub","64","--reasoning-budget","0","--chat-template-kwargs","{\"enable_thinking\":false}");
         pb.directory(getFilesDir());pb.redirectErrorStream(true);pb.redirectOutput(log);
         engine=pb.start();
         for(int i=0;i<240;i++){
@@ -1029,3 +1004,4 @@ public class MainActivity extends Activity {
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&!busy)stopEngine();}
     @Override protected void onDestroy(){closed=true;VoiceBridge.busy=false;if(assistant!=null)assistant.close();cancel();worker.shutdownNow();super.onDestroy();}
 }
+
