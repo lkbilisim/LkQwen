@@ -56,6 +56,7 @@ final class SedaVoice implements AutoCloseable {
         cfg.setModelConfig(model(true));
         OnlineLMConfig lm=new OnlineLMConfig();lm.setModel(new File(dir,"rnnlm.int8.onnx").getAbsolutePath());lm.setScale(.3f);cfg.setLmConfig(lm);
         cfg.setDecodingMethod("modified_beam_search");
+        cfg.setHotwordsFile(new File(dir,"assistant-hotwords.txt").getAbsolutePath());cfg.setHotwordsScore(2.0f);
         cfg.setMaxActivePaths(8);cfg.setEnableEndpoint(false);
         asr=new OnlineRecognizer(null,cfg);
     }

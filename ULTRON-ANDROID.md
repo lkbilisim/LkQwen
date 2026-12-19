@@ -67,7 +67,9 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
   0/9 yanlış uyandırma; küçük model 3/4. Tam model tercih edildi. Sonraki
   testte negatif küme 12 ifadeye çıktı, 0 yanlış uyanma. c8 komut tanıma
   2/3, c32 + RNN LM 3/3 sentetik komutun gerekli sözcüklerini tanıdı.
-  Bu yüzden uyanmada c8, komutlarda c32 seçildi.
+  Bu yüzden uyanmada c8, komutlarda c32 seçildi. İkinci tekrarda alarm
+  komutu kaçırıldı; hazır native hotword sözlüğüne yaygın telefon ve
+  uygulama adları eklendi, testler bu gerçek ayarlarla yeniden çalışır.
 - Derleme, aynı sabit model ve kesin KWS ayarlarıyla gerçek sinir ağı
   testini, Android BPE kodlama eşitliği, yerel model ve imza doğrulamasını
   zorunlu kılar. Sintetik örnekler fiziksel cihaz performansını kanıtlamaz.

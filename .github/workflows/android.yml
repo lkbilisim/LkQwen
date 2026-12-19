@@ -116,10 +116,11 @@ jobs:
           done
           curl -fL --retry 3 "$BASE/lm/rnnlm.int8.onnx" -o "$DIR/rnnlm.int8.onnx"
           curl -fL --retry 3 "$BASE/tokens.txt" -o "$DIR/tokens.txt"
+          python3 validation/voice_hotwords.py "$DIR/tokens.txt" "$DIR/assistant-hotwords.txt"
           curl -fL --retry 3 "$BASE/README.md" -o "$DIR/MODEL-CARD.md"
           curl -fL --retry 3 'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt' -o "$DIR/MODEL-LICENSE.txt"
           printf '%s\n' 'Seda v0.2 by atasoglu — CC BY-SA 4.0' 'https://huggingface.co/atasoglu/seda-v0.2' 'Pinned upstream revision: 032365c4fbe10411e3ae367b5f2e8eabb0711a82; c8 and c32 ONNX exports of the same transducer, upstream RNN LM and tokens reused unchanged.' > "$DIR/MODEL-NOTICE.txt"
-          (cd "$DIR" && sha256sum encoder.int8.onnx decoder.onnx joiner.int8.onnx command-encoder.int8.onnx command-decoder.onnx command-joiner.int8.onnx rnnlm.int8.onnx tokens.txt > SHA256SUMS.txt)
+          (cd "$DIR" && sha256sum encoder.int8.onnx decoder.onnx joiner.int8.onnx command-encoder.int8.onnx command-decoder.onnx command-joiner.int8.onnx rnnlm.int8.onnx tokens.txt assistant-hotwords.txt > SHA256SUMS.txt)
           cat "$DIR/SHA256SUMS.txt"
       - name: Bundle verified local neural Turkish voice
         run: |
@@ -209,7 +210,7 @@ jobs:
           PY
           unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libsherpa-onnx-jni.so'
-          for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx command-encoder.int8.onnx command-decoder.onnx command-joiner.int8.onnx rnnlm.int8.onnx tokens.txt SHA256SUMS.txt MODEL-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/seda/$F"; done
+          for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx command-encoder.int8.onnx command-decoder.onnx command-joiner.int8.onnx rnnlm.int8.onnx tokens.txt assistant-hotwords.txt SHA256SUMS.txt MODEL-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/seda/$F"; done
           if unzip -l "$APK" | grep -E 'libvosk.so|libmehirwhisper.so|assets/voice/whisper|assets/voice/vosk'; then echo "Retired voice engine leaked into APK"; exit 1; fi
           for F in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin MODEL-LICENSE.txt ENGINE-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/neural/$F"; done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"

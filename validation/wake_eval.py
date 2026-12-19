@@ -6,6 +6,7 @@ import functools, json, os, subprocess, sys, wave
 from pathlib import Path
 import numpy as np
 import sherpa_onnx
+from voice_hotwords import generate
 from huggingface_hub import HfApi, hf_hub_download
 
 root=Path(sys.argv[1])
@@ -106,6 +107,8 @@ for name in ("seda-v0.2",):
         import unicodedata, gc
         def norm(t):return "".join(ch for ch in unicodedata.normalize("NFD",t.casefold()) if unicodedata.category(ch)!="Mn").replace("ı","i")
         wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"]}
+        hotwords=root/"assistant-hotwords.txt"
+        generate(tokens,hotwords)
         configurations=[]
         for variant in ("c32",):
             if variant=="c8": e,d,j=enc,dec,join
@@ -115,7 +118,7 @@ for name in ("seda-v0.2",):
                 args={}
                 if lm_scale:
                     args={"lm":hf_hub_download(repo_id="atasoglu/"+name,filename="lm/rnnlm.int8.onnx",revision=sha),"lm_scale":lm_scale}
-                rec=sherpa_onnx.OnlineRecognizer.from_transducer(tokens=tokens,encoder=e,decoder=d,joiner=j,num_threads=2,sample_rate=16000,feature_dim=80,decoding_method="modified_beam_search",max_active_paths=8,model_type="zipformer2",**args)
+                rec=sherpa_onnx.OnlineRecognizer.from_transducer(tokens=tokens,encoder=e,decoder=d,joiner=j,num_threads=2,sample_rate=16000,feature_dim=80,decoding_method="modified_beam_search",max_active_paths=8,model_type="zipformer2",hotwords_file=str(hotwords),hotwords_score=2.0,**args)
                 results_asr={}
                 for key in wordsets:
                     a,sr=samples(audio/(key+".wav"))
