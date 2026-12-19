@@ -199,10 +199,10 @@ final class PhoneTools {
         }
         if(s.startsWith("ara:")){lookupContact(input.substring(input.indexOf(':')+1).trim(),result);return true;}
         if(s.startsWith("ara ")&&s.length()<100){lookupContact(input.substring(4).trim(),result);return true;}
-        if(s.startsWith("web ara")||s.startsWith("internette ara")||s.contains("mail")||s.contains("internet")||s.contains("google'da"))return false;
+        if(ActionRouter.isSearch(s)||s.contains("mail")||s.contains("dosya"))return false;
         Matcher m=Pattern.compile("^(.{1,100}?)\\s+(?:telefonla\\s+)?(?:ara|arar mısın|arayabilir misin|telefon et|telefon aç)$").matcher(s);
         if(m.matches()){
-            String target=m.group(1).replaceFirst("^telefon(?:da|dan)\\s+","");lookupContact(target,result);return true;
+            String target=m.group(1).replaceFirst("^(?:telefon(?:da|dan)|rehberde|kişilerde)\\s+","");lookupContact(target,result);return true;
         }
         return false;
     }

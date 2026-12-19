@@ -13,11 +13,12 @@ final class AlarmTime {
         return input==null?"":input.toLowerCase(TR).replace('’','\'').replaceAll("[!?.,;]+$","").trim().replaceAll("\\s+"," ");
     }
     private static final String INFLECTION="(?:[' ]?(?:ya|ye|da|de|ta|te|a|e|ı|i|u|ü))?";
-    private static int number(String raw){
+    static int number(String raw){
         String s=raw.trim().replaceFirst("[.!?]+$","");
         if(s.matches("\\d{1,4}"+INFLECTION)){
             Matcher n=Pattern.compile("^\\d+").matcher(s);if(n.find())return Integer.parseInt(n.group());
         }
+        if(s.matches("yüz"+INFLECTION))return 100;
         for(int i=0;i<100;i++){
             String w=i<10?ONES[i]:TENS[i/10]+(i%10==0?"":" "+ONES[i%10]);
             String re=Pattern.quote(w);

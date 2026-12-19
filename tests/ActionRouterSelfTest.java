@@ -20,6 +20,13 @@ public final class ActionRouterSelfTest {
         check(!ActionRouter.isCompound("Beş dakika sonra beni uyandır"),"Relative single command");
         check(ActionRouter.needsReview("uygulama aç: Facebook","Instagram'ı aç"),"Inferred wrong app");
         check(ActionRouter.needsReview("wifi kapat","Bir uygulamayı aç"),"Unrelated device setting");
+        check("Gebze".equals(ActionRouter.searchTarget("Haritada Gebze'yi ara",true)),"Map search, not call");
+        check(ActionRouter.isSearch("Haritada Gebze'yi ara"),"Never call a map target");
+        check("hava durumu".equals(ActionRouter.searchTarget("İnternette hava durumu ara",false)),"Natural web search");
+        check(!ActionRouter.isSearch("İsmail'i ara"),"Contact call not search");
+        check(Integer.valueOf(50).equals(ActionRouter.percentage("Medya sesini yüzde elli yap")),"Spoken volume");
+        check(Integer.valueOf(60).equals(ActionRouter.percentage("Parlaklığı yüzde altmış yap")),"Spoken brightness");
+        check(Integer.valueOf(100).equals(ActionRouter.percentage("Ses yüzde yüz")),"Spoken full scale");
         System.out.println("ActionRouter: all checks passed");
     }
 }

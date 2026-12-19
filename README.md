@@ -1,3 +1,10 @@
+# Mehir AI Mobil 0.7.3 — tam sistem denetimi (son doğrulama)
+
+- 0.7.2 denetimi üzerine harita/web araması ile telefon araması ayrıldı; sözlü yüzde değerleri (elli, altmış, yüz) ses ve parlaklıkta işlenir. Eksik SMS/etkinlik komutlarında doğru örnek istenir.
+- Android lint raporundaki 10 hata (Bluetooth ve mikrofon erişim kontrolleri, belge URI izni, minimum API 26 stili, loopback ağ yapılandırması ve isteğe bağlı telefon donanımı) düzeltildi. CI artık lint başarısızsa APK'yı yayınlamaz. Fiziksel cihaz testi gereklidir.
+
+---
+
 # Mehir AI Mobil 0.7.2 — sistem denetimi ve kararlılık
 
 **Bağımsız LKQwen Android projesi.** LodosKentHost veya sunucu Mehir AI / MAA değişmedi. ARM64, Android 8+; POCO M4 Pro Android 13 hedef cihazında fiziksel test hâlâ gerekli.

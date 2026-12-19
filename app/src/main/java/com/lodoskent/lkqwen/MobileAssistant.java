@@ -162,8 +162,9 @@ final class MobileAssistant {
         if(s.equals("ayarlar aç")||s.equals("ayarları aç")){launch(new Intent(Settings.ACTION_SETTINGS),"Ayarlar","Android ayarları açılsın mı?",result);return true;}
         if(s.equals("wi-fi ayarları")||s.equals("wifi ayarları")){launch(new Intent(Settings.ACTION_WIFI_SETTINGS),"Wi-Fi","Wi-Fi ayarları açılsın mı?",result);return true;}
         if(s.equals("bluetooth ayarları")){launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),"Bluetooth","Bluetooth ayarları açılsın mı?",result);return true;}
-        if(s.startsWith("web ara:")||s.startsWith("internette ara:")){
-            String term=input.substring(input.indexOf(':')+1).trim();
+        String webTarget=ActionRouter.searchTarget(input,false);
+        if(webTarget!=null||s.startsWith("web ara:")||s.startsWith("internette ara:")||s.equals("web ara")||s.equals("internette ara")){
+            String term=webTarget==null?"":webTarget;
             if(term.isEmpty()){result.accept("Arama konusu yazın.");return true;}
             Uri uri=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q",term).build();
             launch(new Intent(Intent.ACTION_VIEW,uri),"İnternet araması","Arama tarayıcıya ve arama sağlayıcısına gönderilsin mi?\n"+term,result);return true;

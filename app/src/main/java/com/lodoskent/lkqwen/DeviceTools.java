@@ -80,6 +80,7 @@ final class DeviceTools {
     }
     private boolean bluetoothAction(String action,Consumer<String> reply){
         Runnable run=()->{
+            if(Build.VERSION.SDK_INT>=31&&a.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED){reply.accept("Bluetooth izni verilmedi.");return;}
             try{
                 BluetoothAdapter b=bluetooth();if(b==null){reply.accept("Bu cihazda Bluetooth bulunamadı.");return;}
                 if(action.equals("status")){reply.accept("Bluetooth: "+(b.isEnabled()?"açık.":"kapalı."));return;}
@@ -98,7 +99,8 @@ final class DeviceTools {
                 if(on){
                     enableReply=reply;a.startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),BT_ENABLE);
                 }else settings(Settings.ACTION_BLUETOOTH_SETTINGS,"Android Bluetooth ayarları açıldı. Bluetooth'u buradan kapat.",reply);
-            }catch(RuntimeException ex){enableReply=null;reply.accept("Bluetooth işlemi yapılamadı. Android izinlerini kontrol et.");}
+            }catch(SecurityException ex){enableReply=null;reply.accept("Bluetooth izni artık kullanılabilir değil.");}
+            catch(RuntimeException ex){enableReply=null;reply.accept("Bluetooth işlemi yapılamadı. Android izinlerini kontrol et.");}
         };
         return Build.VERSION.SDK_INT>=31?require(Manifest.permission.BLUETOOTH_CONNECT,BT_PERMISSION,run,reply):runNow(run);
     }
@@ -122,9 +124,12 @@ final class DeviceTools {
         try{
             int stream=s.contains("alarm")?AudioManager.STREAM_ALARM:s.contains("zil")?AudioManager.STREAM_RING:AudioManager.STREAM_MUSIC;
             int max=m.getStreamMaxVolume(stream),cur=m.getStreamVolume(stream);
-            Matcher percent=Pattern.compile("(?:%\\s*(\\d{1,3})|(\\d{1,3})\\s*%|yüzde\\s*(\\d{1,3}))").matcher(s);
+            Integer percent=ActionRouter.percentage(s);
             int level=-1;
-            if(percent.find()){String number=percent.group(1)!=null?percent.group(1):percent.group(2)!=null?percent.group(2):percent.group(3);int p=Integer.parseInt(number);if(p>100){reply.accept("Ses yüzdesi 0–100 arasında olmalı.");return true;}level=Math.round(max*p/100f);}
+            if(s.contains("%")||s.contains("yüzde")){
+                if(percent==null||percent>100){reply.accept("Ses yüzdesini 0–100 arasında açıkça söyle.");return true;}
+                level=Math.round(max*percent/100f);
+            }
             else if(s.contains("artır")||s.contains("arttır")||s.contains("yükselt"))level=Math.min(max,cur+1);
             else if(s.contains("azalt")||s.contains("kıs"))level=Math.max(0,cur-1);
             else if(s.contains("sessiz")||s.contains("kapat"))level=0;
@@ -136,10 +141,9 @@ final class DeviceTools {
         return true;
     }
     private boolean brightness(String s,Consumer<String> reply){
-        Matcher n=Pattern.compile("(?:%\\s*(\\d{1,3})|(\\d{1,3})\\s*%|yüzde\\s*(\\d{1,3}))").matcher(s);
-        if(!n.find())return settings(Settings.ACTION_DISPLAY_SETTINGS,"Ekran ayarları açıldı.",reply);
-        String number=n.group(1)!=null?n.group(1):n.group(2)!=null?n.group(2):n.group(3);
-        int percent=Integer.parseInt(number);if(percent>100){reply.accept("Parlaklık yüzdesi 0–100 arasında olmalı.");return true;}
+        Integer parsed=ActionRouter.percentage(s);
+        if(parsed==null){if(s.contains("%")||s.contains("yüzde")){reply.accept("Parlaklık yüzdesini 0–100 arasında açıkça söyle.");return true;}return settings(Settings.ACTION_DISPLAY_SETTINGS,"Ekran ayarları açıldı.",reply);}
+        int percent=parsed;if(percent>100){reply.accept("Parlaklık yüzdesi 0–100 arasında olmalı.");return true;}
         if(!Settings.System.canWrite(a))return launch(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+a.getPackageName())),"Ekran parlaklığı için Android sistem ayarı yazma izni gerekiyor. İzni verip komutu tekrar söyle.",reply);
         try{
             boolean ok=Settings.System.putInt(a.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
@@ -183,18 +187,21 @@ final class DeviceTools {
         if(s.equals("kamera aç")||s.equals("fotoğraf çek")||s.equals("kamerayı aç"))return launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),"Kamera açılıyor; çekimi kamera ekranından yapabilirsin.",reply);
         if(s.equals("video çek")||s.equals("video kamerası aç"))return launch(new Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA),"Video kamerası açılıyor.",reply);
         if(s.equals("dosyalar aç")||s.equals("dosyalarımı aç")||s.equals("dosyaları aç"))return launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),"Android dosya seçicisi açıldı.",reply);
+        if(s.equals("sms yaz")||s.equals("mesaj yaz")){reply.accept("Örnek: SMS yaz: 05XXXXXXXXX | Merhaba");return true;}
         if(s.startsWith("mesaj yaz:")||s.startsWith("sms yaz:")){
             String[] args=input.substring(input.indexOf(':')+1).split("\\|",2);
             String number=args.length>0?args[0].trim().replaceAll("[\\s().-]",""):"";
             if(!number.matches("\\+?\\d{7,15}")||args.length!=2||args[1].trim().isEmpty()||args[1].length()>300){reply.accept("Örnek: SMS yaz: 05XXXXXXXXX | Merhaba");return true;}
             return launch(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)).putExtra("sms_body",args[1].trim()),"Mesaj taslağı açıldı. Gönderimi Mesajlar uygulamasında sen yaparsın.",reply);
         }
+        if(s.equals("etkinlik ekle")){reply.accept("Etkinlik başlığını belirt: Etkinlik ekle: Toplantı");return true;}
         if(s.startsWith("etkinlik ekle:")){
             String title=input.substring(input.indexOf(':')+1).trim();if(title.isEmpty()){reply.accept("Etkinlik başlığını belirt.");return true;}
             return launch(new Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.Events.TITLE,title),"Takvim etkinlik taslağı açıldı. Tarih ve saati seçip kaydet.",reply);
         }
-        if(s.startsWith("haritada ara:")||s.startsWith("yol tarifi:")){
-            String target=input.substring(input.indexOf(':')+1).trim();if(target.isEmpty()){reply.accept("Yer adını belirt.");return true;}
+        String mapTarget=ActionRouter.searchTarget(input,true);
+        if(mapTarget!=null||s.startsWith("haritada ara:")||s.startsWith("yol tarifi:")){
+            String target=mapTarget==null?"":mapTarget;if(target.isEmpty()){reply.accept("Yer adını belirt.");return true;}
             return launch(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(target))),"Harita araması açıldı. Harita uygulaması bağlantı isteyebilir.",reply);
         }
         return false;

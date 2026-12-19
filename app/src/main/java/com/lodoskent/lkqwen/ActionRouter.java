@@ -41,6 +41,28 @@ final class ActionRouter {
         if(s.startsWith("görev:")||structured(s))return true;
         return VERB.matcher(s).find();
     }
+    /** Keep search intent distinct from the Turkish verb "ara" used for calling people. */
+    static String searchTarget(String input,boolean map){
+        String s=input==null?"":input.trim().replaceFirst("[.!?]+$","");
+        String lower=norm(s);
+        String prefix=map?"(?:haritada ara|yol tarifi|haritada|haritalarda|harita(?:da)?)":"(?:web ara|internette ara|internette|webde|google'da|google’da|google da)";
+        java.util.regex.Matcher m=Pattern.compile("(?iu)^"+prefix+"\\s*:\\s*(.+)$").matcher(s);
+        if(m.matches())return m.group(1).trim();
+        m=Pattern.compile("(?iu)^"+prefix+"\\s+(.+?)\\s+(?:ara|bul|göster|arar mısın|arayabilir misin)$").matcher(s);
+        if(m.matches())return m.group(1).replaceFirst("(?iu)['’](?:y?[ıiuü])$","").trim();
+        return null;
+    }
+    static boolean isSearch(String input){
+        String s=norm(input);
+        return s.matches(".*(?:^|[^\\p{L}])(?:haritada|haritalarda|harita|yol tarifi|web|webde|internette|internet|google)(?:$|[^\\p{L}]).*");
+    }
+    static Integer percentage(String input){
+        String s=norm(input);
+        java.util.regex.Matcher m=Pattern.compile("(?:%\\s*(\\d{1,3})|(\\d{1,3})\\s*%)").matcher(s);
+        if(m.find())return Integer.parseInt(m.group(1)!=null?m.group(1):m.group(2));
+        m=Pattern.compile("(?iu)(?:^|\\s)yüzde\\s+(.+?)(?:\\s+(?:yap|ayarla|çıkar|getir|olsun|düşür|yükselt|kıs|artır|azalt))?$").matcher(s);
+        if(!m.find())return null;int n=AlarmTime.number(m.group(1));return n<0?null:n;
+    }
     static boolean allowed(String command){
         if(command==null||command.length()>550||command.contains("\n")||command.contains("\r")||command.indexOf(0)>=0)return false;
         String s=norm(command);

@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         else if(!model.isFile())status.setText("Model yok · yedeğin varsa model seç");
     }
     private String appVersion(){
-        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "0.7.2";}
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "0.7.3";}
     }
     private int dp(int n){return Skin.dp(this,n);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
@@ -697,7 +697,7 @@ public class MainActivity extends Activity {
             });return;
         }
         if(request!=7)return;
-        try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
+        try{if((data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0)getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
         restoreModel(uri,false);
     }
     private void install(InputStream in,long length,String expected) throws Exception {

@@ -99,6 +99,7 @@ public final class VoiceService extends Service {
     private String name(){return preferences().getString("assistant_name","Mehir AI");}
     private String phrase(){return preferences().getString("wake_phrase","hey "+name().toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).split(" ")[0]);}
     private AudioRecord recorder(){
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("Mikrofon izni yok.");
         int min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
         AudioRecord rec=new AudioRecord(AcousticEchoCanceler.isAvailable()?MediaRecorder.AudioSource.VOICE_COMMUNICATION:MediaRecorder.AudioSource.VOICE_RECOGNITION,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,RATE*2));
         if(rec.getState()!=AudioRecord.STATE_INITIALIZED){rec.release();throw new IllegalStateException("Mikrofon başlatılamadı");}
