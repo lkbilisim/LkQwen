@@ -2,13 +2,12 @@
 This is a synthetic speech smoke test, not a field accuracy benchmark."""
 from pathlib import Path
 import array
-import math
 import random
 import sys
 import wave
 
 def read(path):
-    with wave.open(path, "rb") as f:
+    with wave.open(str(path), "rb") as f:
         assert f.getsampwidth() == 2
         rate = f.getframerate()
         channels = f.getnchannels()

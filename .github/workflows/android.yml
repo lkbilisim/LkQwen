@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'tests/**'
       - '*.gradle'
       - '.github/workflows/android.yml'
 permissions:
@@ -210,6 +211,12 @@ jobs:
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.VoiceTextSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.AlarmTimeSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.SpeechTextSelfTest
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: MehirAI-Synthetic-Wake-Test
+          path: ${{ runner.temp }}/tts-test/wake-*.pcm
+          if-no-files-found: ignore
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Android static lint audit
