@@ -18,6 +18,7 @@ phrases={
  "neg3":"Hey Mehmet.", "neg4":"Mehir.", "neg5":"Hey şehir.",
  "neg6":"Merhaba, bugün hava çok güzel.", "neg7":"Hey, bir dakika.",
  "neg8":"Mehir, bana yardım et.", "neg9":"Selam Nehir.",
+ "cmd1":"Sabah yediye alarm kur.", "cmd2":"İsmail'i ara.", "cmd3":"Instagram uygulamasını aç.",
 }
 for idx,(key,phrase) in enumerate(phrases.items()):
     sid=idx%4
@@ -42,7 +43,9 @@ def samples(path):
 
 def read_model(name):
     repo="atasoglu/"+name
-    info=HfApi().model_info(repo)
+    expected="032365c4fbe10411e3ae367b5f2e8eabb0711a82"
+    info=HfApi().model_info(repo,revision=expected)
+    assert info.sha==expected
     sha=info.sha
     paths=[x.rfilename for x in info.siblings]
     print("MODEL",repo,sha,"FILES",paths,flush=True)
@@ -91,7 +94,7 @@ def detect(kws,path):
     return ""
 
 report=[]
-for name in ("seda-v0.2-tiny","seda-v0.2"):
+for name in ("seda-v0.2",):
     try:
         sha,files,(enc,dec,join,tokens)=read_model(name)
         seg=token_candidates("hey mehir",tokens)
@@ -99,22 +102,30 @@ for name in ("seda-v0.2-tiny","seda-v0.2"):
         if not seg: continue
         kw=root/(name+".txt")
         # Exact Turkish words encoded as transducer units. No phonetic aliases.
-        kw.write_text("\n".join(" ".join(s)+" @hey_mehir" for s in seg)+"\n")
+        kw.write_text("\n".join(" ".join(s)+" @wake" for s in seg)+"\n")
         recognizer=sherpa_onnx.OnlineRecognizer.from_transducer(
             tokens=tokens,encoder=enc,decoder=dec,joiner=join,
             num_threads=2,sample_rate=16000,feature_dim=80,decoding_method="modified_beam_search",max_active_paths=4)
-        for key in ["pos1","pos2","pos3","pos4","neg1","neg2"]:
+        asr_results={}
+        for key in ["pos1","pos2","pos3","pos4","neg1","neg2","cmd1","cmd2","cmd3"]:
             a,sr=samples(audio/(key+".wav"))
             st=recognizer.create_stream();st.accept_waveform(sr,np.concatenate([a,np.zeros(sr,dtype=np.float32)]));st.input_finished()
             while recognizer.is_ready(st):recognizer.decode_stream(st)
-            print("ASR",name,key,repr(recognizer.get_result(st)),flush=True)
-        for score,threshold in ((1.5,.25),(2,.25),(3,.25),(1.5,.4),(2,.4),(3,.4),(2,.55),(3,.55)):
+            result=recognizer.get_result(st)
+            asr_results[key]=result
+            print("ASR",name,key,repr(result),flush=True)
+        import unicodedata
+        def norm(t):return "".join(ch for ch in unicodedata.normalize("NFD",t.casefold()) if unicodedata.category(ch)!="Mn").replace("ı","i")
+        for key,words in {"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"]}.items():
+            heard=norm(asr_results[key])
+            assert all(word in heard for word in words), (key,heard,words)
+        for score,threshold in ((1.5,.25),):
             kws=sherpa_onnx.KeywordSpotter(tokens=tokens,encoder=enc,decoder=dec,joiner=join,
                 num_threads=2,keywords_file=str(kw),max_active_paths=8,keywords_score=score,
                 keywords_threshold=threshold,num_trailing_blanks=1,provider="cpu")
-            results={key:bool(detect(kws,audio/(key+".wav"))) for key in phrases}
-            pos=sum(results[k] for k in phrases if k.startswith("pos"));neg=sum(results[k] for k in phrases if k.startswith("neg"))
-            row={"model":name,"revision":sha,"files":files,"score":score,"threshold":threshold,"positive":pos,"false_positive":neg,"results":results,"segments":[" ".join(x) for x in seg]}
+            results={key:detect(kws,audio/(key+".wav"))=="wake" for key in phrases}
+            pos=sum(results[k] for k in phrases if k.startswith("pos"));neg=sum(results[k] for k in phrases if not k.startswith("pos"))
+            row={"model":name,"revision":sha,"files":files,"score":score,"threshold":threshold,"positive":pos,"false_positive":neg,"results":results,"segments":[" ".join(x) for x in seg],"asr_commands":{k:v for k,v in asr_results.items() if k.startswith("cmd")}}
             report.append(row);print("RESULT",json.dumps(row,ensure_ascii=False),flush=True)
     except Exception as e:
         print("MODEL ERROR",name,repr(e),flush=True)

@@ -1,10 +1,7 @@
 name: Turkish native wake engine evaluation
 on:
-  push:
-    branches: [ultron-android-integration]
-    paths:
-      - '.github/workflows/wake-evaluation.yml'
-      - 'validation/wake_eval.py'
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

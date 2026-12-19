@@ -43,3 +43,28 @@ açma, kişi arama, saatli alarm ve diğer komutlar için ayrı şemalı upstrea
 BaseTool adaptörleri tanımlandı. Gerçek Q6 üzerinde bu araçlara ilişkin
 model testleri artık derlemenin zorunlu önkoşuludur. Gerçek Android cihaz
 eylemleri/yetkileri ve mikrofon performansı hâlâ fiziksel test gerektirir.
+
+
+## 0.9.2 Türkçe ses / uyandırma değişikliği
+0.9.1 kullanıcının telefonunda mikrofon etkin ve bekleme durumu görünmesine
+rağmen "Hey Mehir" algılanmadı. Önceki MFCC/DTW profil eğitimi eşikleri
+tanıtım kabulünün gerçek algılamayı garanti etmediğini gösteriyordu.
+Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
+
+- Gerçek hazır Türkçe Seda v0.2 c8 transducer (atasoglu, sabit revizyon
+  032365c4fbe10411e3ae367b5f2e8eabb0711a82), CC BY-SA 4.0, değişiklik yok.
+- Sherpa-ONNX 2.0.4 yerel anahtar kelime API ve konuşma tanıma API, aynı
+  akustik model dosyaları; iki decoder eşzamanlı yüklenmez.
+- Beklemede yalnızca native KWS; genel metne çevirme çalışmaz. Herhangi bir
+  ses kaydı yazılmaz. Ayarlanabilir uyandırma ifadesi, modelin gerçek
+  BPE sözcüklerine dönüştürülür. Eski üç ses örneği gereksinimi kaldırıldı.
+- Hazır olunca kullanıcıya sesli geri bildirim, asistan konuşurken bekleme
+  motoru sıfırlanır; asistan kendi sesinden uyandırılmaz.
+- İlk fizibilite testinde tam model 4/4 sentetik "Hey Mehir" örneği,
+  0/9 yanlış uyandırma; küçük model 3/4. Tam model tercih edildi.
+- Derleme, aynı sabit model ve kesin KWS ayarlarıyla gerçek sinir ağı
+  testini, Android BPE kodlama eşitliği, yerel model ve imza doğrulamasını
+  zorunlu kılar. Sintetik örnekler fiziksel cihaz performansını kanıtlamaz.
+- Mevcut zekâ modeli, OpenUltron entegrasyonu, arayüz ve telefon araçları
+  korunmuştur. Gerçek telefon mikrofonu/HyperOS arka plan kullanımı ve
+  gerçek konuşma doğruluğu ayrıca sınanmalıdır.

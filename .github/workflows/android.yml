@@ -24,8 +24,10 @@ concurrency:
 jobs:
   live-model:
     uses: ./.github/workflows/ultron-live-model.yml
+  wake-voice:
+    uses: ./.github/workflows/wake-evaluation.yml
   build:
-    needs: live-model
+    needs: [live-model, wake-voice]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -76,34 +78,8 @@ jobs:
         run: |
           command -v sdkmanager
           sdkmanager "platforms;android-36" "build-tools;35.0.0"
-      - name: Reuse verified unchanged v0.6.0 voice engine and models
-        id: reuse_voice
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          DIR="$RUNNER_TEMP/mehir-voice-cache"
-          mkdir -p "$DIR" app/src/main/jniLibs/arm64-v8a app/src/main/assets/voice
-          if gh release download v0.6.0-mehir-q6 --pattern MehirAI-LKQwen-0.6.0-q6.apk --dir "$DIR" && \
-             (cd "$DIR" && printf '%s  %s\n' '16da1469b55fc3af281b303262500e484de61bc0511c22b413f80cd8f1044c03' MehirAI-LKQwen-0.6.0-q6.apk | sha256sum -c -) && \
-             unzip -p "$DIR/MehirAI-LKQwen-0.6.0-q6.apk" lib/arm64-v8a/libmehirwhisper.so > app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so && \
-             readelf -h app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so | grep -q 'AArch64' && \
-             for F in whisper-base-q5_1.bin vosk-tr.zip whisper-LICENSE.txt vosk-LICENSE.txt MODEL-SHA256.txt; do
-               unzip -p "$DIR/MehirAI-LKQwen-0.6.0-q6.apk" "assets/voice/$F" > "app/src/main/assets/voice/$F" && test -s "app/src/main/assets/voice/$F" || break
-             done && \
-             (cd app/src/main/assets/voice && sha256sum -c MODEL-SHA256.txt && echo '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  whisper-base-q5_1.bin' | sha256sum -c -) && \
-             unzip -tq app/src/main/assets/voice/vosk-tr.zip && \
-             test -s app/src/main/assets/voice/whisper-LICENSE.txt && test -s app/src/main/assets/voice/vosk-LICENSE.txt; then
-            echo 'ok=true' >> "$GITHUB_OUTPUT"
-            echo 'Verified original offline voice assets reused.'
-          else
-            rm -f app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so
-            rm -f app/src/main/assets/voice/{whisper-base-q5_1.bin,vosk-tr.zip,whisper-LICENSE.txt,vosk-LICENSE.txt,MODEL-SHA256.txt}
-            echo 'ok=false' >> "$GITHUB_OUTPUT"
-            echo 'Voice reuse unavailable; rebuild pinned sources.'
-          fi
       - name: Install NDK for ARM64 voice engine
-        if: steps.reuse.outputs.ok != 'true' || steps.reuse_voice.outputs.ok != 'true'
+        if: steps.reuse.outputs.ok != 'true'
         run: sdkmanager "ndk;27.2.12479018"
       - name: Build native ARM64 inference engine
         if: steps.reuse.outputs.ok != 'true'
@@ -125,38 +101,21 @@ jobs:
           cp "$RUNNER_TEMP/llama/LICENSE" app/src/main/assets/llama-cpp-LICENSE.txt
           file app/src/main/jniLibs/arm64-v8a/liblkqwen.so
           "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d app/src/main/jniLibs/arm64-v8a/liblkqwen.so
-      - name: Build pinned Whisper ARM64 speech engine
-        if: steps.reuse_voice.outputs.ok != 'true'
+      - name: Bundle pinned Turkish speech recognition and keyword model
         run: |
-          git clone --depth 1 --branch v1.8.3 https://github.com/ggml-org/whisper.cpp.git "$RUNNER_TEMP/whisper"
-          NDK="$ANDROID_HOME/ndk/27.2.12479018"
-          cmake -S "$RUNNER_TEMP/whisper" -B "$RUNNER_TEMP/whisper-native" -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
-            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-            -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8-a -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DGGML_BACKEND_DL=OFF \
-            -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=OFF -DWHISPER_CURL=OFF -DWHISPER_SDL2=OFF
-          cmake --build "$RUNNER_TEMP/whisper-native" --target whisper-cli -j 4
-          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/voice
-          cp "$RUNNER_TEMP/whisper-native/bin/whisper-cli" app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so
-          cp "$RUNNER_TEMP/whisper/LICENSE" app/src/main/assets/voice/whisper-LICENSE.txt
-          readelf -h app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so | grep AArch64
-          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so
-      - name: Bundle offline voice models
-        if: steps.reuse_voice.outputs.ok != 'true'
-        run: |
-          mkdir -p app/src/main/assets/voice
-          curl --fail --location --retry 3 --connect-timeout 30 --max-time 300 \
-            'https://huggingface.co/ggerganov/whisper.cpp/resolve/c521a4b02f422512d734391fdf08bb08c0862f68/ggml-base-q5_1.bin' \
-            -o app/src/main/assets/voice/whisper-base-q5_1.bin
-          (cd app/src/main/assets/voice && echo '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  whisper-base-q5_1.bin' | sha256sum -c -)
-          curl --fail --location --retry 3 --connect-timeout 30 --max-time 300 \
-            'https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip' \
-            -o app/src/main/assets/voice/vosk-tr.zip
-          unzip -tq app/src/main/assets/voice/vosk-tr.zip
-          unzip -l app/src/main/assets/voice/vosk-tr.zip | grep 'final.mdl'
-          curl --fail --location --retry 3 --connect-timeout 30 'https://raw.githubusercontent.com/alphacep/vosk-api/master/COPYING' -o app/src/main/assets/voice/vosk-LICENSE.txt
-          (cd app/src/main/assets/voice && sha256sum whisper-base-q5_1.bin vosk-tr.zip > MODEL-SHA256.txt)
+          DIR=app/src/main/assets/seda
+          mkdir -p "$DIR"
+          BASE=https://huggingface.co/atasoglu/seda-v0.2/resolve/032365c4fbe10411e3ae367b5f2e8eabb0711a82
+          for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx; do
+            curl -fL --retry 3 --connect-timeout 30 --max-time 300 "$BASE/c8/$F" -o "$DIR/$F"
+            test -s "$DIR/$F"
+          done
+          curl -fL --retry 3 "$BASE/tokens.txt" -o "$DIR/tokens.txt"
+          curl -fL --retry 3 "$BASE/README.md" -o "$DIR/MODEL-CARD.md"
+          curl -fL --retry 3 'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt' -o "$DIR/MODEL-LICENSE.txt"
+          printf '%s\n' 'Seda v0.2 by atasoglu — CC BY-SA 4.0' 'https://huggingface.co/atasoglu/seda-v0.2' 'Pinned upstream revision: 032365c4fbe10411e3ae367b5f2e8eabb0711a82; c8 ONNX transducer and tokens reused unchanged.' > "$DIR/MODEL-NOTICE.txt"
+          (cd "$DIR" && sha256sum encoder.int8.onnx decoder.onnx joiner.int8.onnx tokens.txt > SHA256SUMS.txt)
+          cat "$DIR/SHA256SUMS.txt"
       - name: Bundle verified local neural Turkish voice
         run: |
           mkdir -p app/libs app/src/main/assets/neural "$RUNNER_TEMP/neural-model"
@@ -203,36 +162,17 @@ jobs:
             --supertonic-voice-style="$DIR/voice.bin" --sid=0 --lang=tr \
             --output-filename="$RUNNER_TEMP/tts-test/mehir-test.wav" "Efendim, seni dinliyorum."
           python3 -c 'import sys,wave; w=wave.open(sys.argv[1]); assert w.getnframes()>w.getframerate()//2; assert any(w.readframes(w.getnframes())); print(w.getframerate(),w.getnframes())' "$RUNNER_TEMP/tts-test/mehir-test.wav"
-          for SAMPLE in positive near; do
-            WORDS="Hey Mehir."; if [ "$SAMPLE" = near ]; then WORDS="Hey Nehir."; fi
-            LD_LIBRARY_PATH="$LIB:$LD_LIBRARY_PATH" "$EXE" \
-              --supertonic-duration-predictor="$DIR/duration_predictor.int8.onnx" \
-              --supertonic-text-encoder="$DIR/text_encoder.int8.onnx" \
-              --supertonic-vector-estimator="$DIR/vector_estimator.int8.onnx" \
-              --supertonic-vocoder="$DIR/vocoder.int8.onnx" \
-              --supertonic-tts-json="$DIR/tts.json" \
-              --supertonic-unicode-indexer="$DIR/unicode_indexer.bin" \
-              --supertonic-voice-style="$DIR/voice.bin" --sid=0 --lang=tr \
-              --output-filename="$RUNNER_TEMP/tts-test/wake-$SAMPLE.wav" "$WORDS"
-          done
-          python3 tests/prepare_wake_pcm.py "$RUNNER_TEMP/tts-test"
       - name: Test local command routing
         run: |
           mkdir -p "$RUNNER_TEMP/lkqwen-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java app/src/main/java/com/lodoskent/lkqwen/WakeKeyword.java app/src/main/java/com/lodoskent/lkqwen/TaskIntent.java app/src/main/java/com/lodoskent/lkqwen/ReportPriority.java tests/WakeKeywordSelfTest.java tests/TaskIntentSelfTest.java
-          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.WakeKeywordSelfTest "$RUNNER_TEMP/tts-test/wake-1.pcm" "$RUNNER_TEMP/tts-test/wake-2.pcm" "$RUNNER_TEMP/tts-test/wake-3.pcm" "$RUNNER_TEMP/tts-test/wake-4.pcm" "$RUNNER_TEMP/tts-test/wake-negative.pcm" "$RUNNER_TEMP/tts-test/wake-near.pcm"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java app/src/main/java/com/lodoskent/lkqwen/WakeTokens.java app/src/main/java/com/lodoskent/lkqwen/TaskIntent.java app/src/main/java/com/lodoskent/lkqwen/ReportPriority.java tests/WakeTokensSelfTest.java tests/TaskIntentSelfTest.java
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.WakeTokensSelfTest app/src/main/assets/seda/tokens.txt
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.TaskIntentSelfTest
           python3 tests/check_voice_architecture.py
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ActionRouterSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.VoiceTextSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.AlarmTimeSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.SpeechTextSelfTest
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: MehirAI-Synthetic-Wake-Test
-          path: ${{ runner.temp }}/tts-test/wake-*.pcm
-          if-no-files-found: ignore
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Android static lint audit
@@ -263,17 +203,14 @@ jobs:
               print("APK contains actual upstream agent, tool executor, and Android adapter.")
           PY
           unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
-          unzip -l "$APK" | grep 'lib/arm64-v8a/libmehirwhisper.so'
-          unzip -l "$APK" | grep 'lib/arm64-v8a/libvosk.so'
-          unzip -l "$APK" | grep 'lib/arm64-v8a/libjnidispatch.so'
-          unzip -l "$APK" | grep 'assets/voice/vosk-tr.zip'
-          unzip -l "$APK" | grep 'assets/voice/whisper-base-q5_1.bin'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libsherpa-onnx-jni.so'
+          for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx tokens.txt SHA256SUMS.txt MODEL-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/seda/$F"; done
+          if unzip -l "$APK" | grep -E 'libvosk.so|libmehirwhisper.so|assets/voice/whisper|assets/voice/vosk'; then echo "Retired voice engine leaked into APK"; exit 1; fi
           for F in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin MODEL-LICENSE.txt ENGINE-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/neural/$F"; done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-0.9.1-ultron-preview.apk
+          cp "$APK" dist/MehirAI-0.9.2-ultron-wake-preview.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -292,9 +229,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.9.1-ultron-preview
+          TAG=v0.9.2-ultron-wake-preview
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-0.9.1-ultron-preview.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-0.9.2-ultron-wake-preview.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/MehirAI-0.9.1-ultron-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.1 · OpenUltron Android Preview" --notes "Pinned OpenUltron source integration, actual upstream Python agent and tool executor, native local model and Android command adapter. Build, contract tests, actual Q6 Linux CPU tool-call tests and APK source inclusion checks passed. Existing voice subsystem is unchanged; physical device, wake-word and performance tests remain pending." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.9.2-ultron-wake-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.2 · OpenUltron Android Preview" --notes "Pinned OpenUltron source integration, actual upstream Python agent and tool executor, native local model and Android command adapter. Build, contract tests, actual Q6 Linux CPU tool-call tests and APK source inclusion checks passed. Replaced homemade wake templates and Vosk/Whisper with pinned full Turkish Seda v0.2 and native sherpa-onnx keyword/ASR decoders. Four-speaker synthetic wake and nine negative test gate. Real phone microphone and performance tests remain pending." --prerelease
           fi
+
