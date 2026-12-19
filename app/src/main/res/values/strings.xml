@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="model_missing">Model yok · yedeğin varsa model seç</string>
-    <string name="stopping">Durduruluyor...</string>
-    <string name="wake_stopping">Uyandırma kapatılıyor...</string>
+    <string name="stopping">Durduruluyor…</string>
+    <string name="wake_stopping">Uyandırma kapatılıyor…</string>
     <string name="notification_report_local">Yerel bildirim raporu · sohbet geçmişine yazılmadı</string>
     <string name="notification_report_ready">Bildirim raporu hazır · sohbet geçmişine yazılmadı</string>
     <string name="voice_license_error">Ses modeli lisansı okunamadı; cihaz sesi kullanılacak.</string>
@@ -10,7 +10,7 @@
     <string name="model_backup_present">Model hazır · paylaşılan yedek var</string>
     <string name="model_restored">Mevcut model kullanıma hazır · yeniden indirilmedi</string>
     <string name="operation_stopped">İşlem durduruldu.</string>
-    <string name="model_backup_preparing">Kalıcı model yedeği hazırlanıyor...</string>
+    <string name="model_backup_preparing">Kalıcı model yedeği hazırlanıyor…</string>
     <string name="model_backup_failed">Model hazır; kalıcı yedek tamamlanmadı. Ayarlardan tekrar dene.</string>
     <string name="model_backup_reminder">Model hazır; kaldırmadan önce Ayarlardan model yedeği al.</string>
     <string name="model_backup_ready">Kalıcı model yedeği hazır.</string>
@@ -22,12 +22,12 @@
     <string name="model_backup_progress">Model yedekleniyor: %%%1$d</string>
     <string name="summarize_text_prompt">Aşağıdaki metni özetle:\n\n%1$s</string>
     <string name="model_transfer_status">Model: %1$s</string>
-    <string name="gmail_summarizing">%1$s e-posta özeti hazırlıyor...</string>
+    <string name="gmail_summarizing">%1$s e-posta özeti hazırlıyor…</string>
     <string name="gmail_report_open">%1$s Rapor %2$s uygulamasında hazır.</string>
-    <string name="chat_answering">%1$s cevap hazırlıyor...</string>
+    <string name="chat_answering">%1$s cevap hazırlıyor…</string>
     <string name="voice_status_detail">%1$s\n%2$s</string>
-    <string name="wake_starting">Uyandırma motoru açılıyor...</string>
-    <string name="voice_preparing">Yerel ses motoru hazırlanıyor...</string>
+    <string name="wake_starting">Uyandırma motoru açılıyor…</string>
+    <string name="voice_preparing">Yerel ses motoru hazırlanıyor…</string>
     <string name="backup_stopped">Yedekleme durduruldu.</string>
     <string name="backup_retry">Model hazır; kalıcı yedek oluşturulamadı. Ayarlardan tekrar dene.</string>
     <string name="speech_on">Sesli yanıt: açık</string>

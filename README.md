@@ -10,7 +10,8 @@
 - ApplySharedPref: Gmail hesap silme işleminin disk yazımı doğrulanır; kayıt/silme Keystore ve disk işlemleri UI dışında çalışır.
 - DataExtractionRules: özel uygulama verileri için Android 12+ bulut yedeği ve cihaz aktarımı açıkça dışlandı. Kullanıcının paylaşılan klasörde oluşturduğu model yedeği değişmez.
 - OldTargetApi: derleme ve hedef Android API 36'ya yükseltildi (AGP 8.11.1/Gradle 8.13). minSdk 26, ARM64 modeli ve native motorlar korundu. Android 16 ve üzeri fiziksel cihaz davranış testleri ayrıca gerekir.
-- ChromeOsAbiSupport: ARM64 telefon dağıtımının kapsamı gereği x86_64 Chromebook sürümü bu APK'da yoktur. Bu platform uyarısı lint raporunda görünür ve saklanır. Hedef API uyarısı yeni bir Android sürümü dolayısıyla sürerse, API yükseltimi ayrı cihaz testine bırakılır. CI, bu iki açık kapsam bulgusu dışında kalan her uyarı veya hatayı reddeder; tüm lint raporu artefakttır.
+- Yeni AGP lint sürümünün işaretlediği 7 TypographyEllipsis bulgusu gerçek üç nokta karakterine (…); iki bağımlılık bulgusu Kotlin stdlib 2.1.20 ve JNA 5.19.1 sürümüne güncellendi. Vosk/JNA ARM64 kitaplıkları APK içeriğinde birlikte doğrulanır.
+- ChromeOsAbiSupport: ARM64 telefon dağıtımının kapsamı gereği x86_64 Chromebook sürümü bu APK'da yoktur. Bu platform uyarısı lint raporunda görünür ve saklanır. CI yalnızca bu açık platform kapsamı uyarısını kabul eder; başka her uyarı veya hata yayını engeller. Tüm lint raporu artefakttır.
 
 ---
 

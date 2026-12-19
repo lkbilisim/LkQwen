@@ -9,7 +9,6 @@ from pathlib import Path
 root = ET.parse(sys.argv[1]).getroot()
 allowed = {
     ("ChromeOsAbiSupport", "app/build.gradle"): "This distribution explicitly targets ARM64 Android phones, not x86 ChromeOS.",
-    ("OldTargetApi", "app/build.gradle"): "API 36 is the selected tested-build baseline; a newer Android runtime opt-in needs device validation.",
 }
 unexpected = []
 for issue in root.findall("issue"):

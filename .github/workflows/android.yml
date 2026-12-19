@@ -208,6 +208,7 @@ jobs:
           unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libmehirwhisper.so'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libvosk.so'
+          unzip -l "$APK" | grep 'lib/arm64-v8a/libjnidispatch.so'
           unzip -l "$APK" | grep 'assets/voice/vosk-tr.zip'
           unzip -l "$APK" | grep 'assets/voice/whisper-base-q5_1.bin'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libsherpa-onnx-jni.so'
