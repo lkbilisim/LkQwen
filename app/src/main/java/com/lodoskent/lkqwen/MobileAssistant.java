@@ -43,14 +43,14 @@ final class MobileAssistant {
     MobileAssistant(Activity activity, Consumer<String> status) {
         this.activity=activity;
         this.status=status;
-        speakEnabled=activity.getPreferences(0).getBoolean("speak",false);
+        speakEnabled=activity.getPreferences(0).getBoolean("speak",true);
     }
     boolean speechEnabled(){ return speakEnabled; }
     boolean isListening(){ return listening; }
     void toggleSpeech(){
         speakEnabled=!speakEnabled;
         activity.getPreferences(0).edit().putBoolean("speak",speakEnabled).apply();
-        if(!speakEnabled && tts!=null)tts.stop();
+        if(!speakEnabled && tts!=null){tts.stop();VoiceBridge.doneSpeaking();}
         status.accept(speakEnabled?"Sesli yanıt açık (yerel Türkçe ses gerekir).":"Sesli yanıt kapalı.");
     }
     private Voice offlineTurkishVoice(){
@@ -64,7 +64,13 @@ final class MobileAssistant {
             tts=new TextToSpeech(activity, result->activity.runOnUiThread(()->{
                 if(destroyed)return;
                 ttsReady=result==TextToSpeech.SUCCESS;
-                if(ttsReady)speak(value);
+                if(ttsReady){
+                    tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
+                        @Override public void onStart(String id){}
+                        @Override public void onDone(String id){VoiceBridge.doneSpeaking();}
+                        @Override public void onError(String id){VoiceBridge.doneSpeaking();}
+                    });speak(value);
+                }
                 else status.accept("Yerel ses motoru açılamadı.");
             }));
             return;
@@ -73,6 +79,7 @@ final class MobileAssistant {
         Voice voice=offlineTurkishVoice();
         if(voice==null){status.accept("Çevrimdışı Türkçe ses bulunamadı. Android metin okuma ayarlarından yükleyin.");return;}
         if(tts.setVoice(voice)!=TextToSpeech.SUCCESS){status.accept("Yerel Türkçe ses seçilemedi.");return;}
+        VoiceBridge.speaking(value);
         tts.speak(value.substring(0,Math.min(value.length(),TextToSpeech.getMaxSpeechInputLength())),
                 TextToSpeech.QUEUE_FLUSH,null,"lk-"+System.currentTimeMillis());
     }
@@ -124,7 +131,7 @@ final class MobileAssistant {
     }
     void close(){
         destroyed=true;stopListening();
-        if(tts!=null){tts.stop();tts.shutdown();tts=null;}
+        if(tts!=null){tts.stop();tts.shutdown();tts=null;}VoiceBridge.doneSpeaking();
     }
     private String norm(String s){return s.trim().toLowerCase(TR).replaceAll("[.!?]+$","").trim();}
     private void launch(Intent i,String title,String desc,Consumer<String> result){
@@ -213,7 +220,7 @@ final class MobileAssistant {
     boolean handle(String input,Consumer<String> result){
         String s=norm(input);
         if(s.equals("yardım")||s.equals("araçlar")||s.equals("neler yapabilirsin")){
-            result.accept("Yerel sohbet: normal bir soru yazın.\nDoğal dilde komut ver; anlaşılamayan görevleri Qwen planlar (model gerekir).\nTelefon araçları:\n• Telefon durumu / Pil durumu\n• Saat kaç / Bugün hangi gün\n• YouTube aç / Uygulama aç: Kamera\n• Wi-Fi aç / Bluetooth aç / Bluetooth cihazlarını listele / Wi-Fi bağlan\n• Fener aç / Ses %50 / Parlaklığı %60 yap\n• Uygulamalarımı göster / Oyunlarımı göster / Kamera aç / Alarmlarımı göster\n• SMS yaz: numara | metin / Etkinlik ekle: başlık / Haritada ara: yer\n• Web ara: konu (tarayıcıyı açar, internet gerekir)\n• 5 dakika zamanlayıcı / Saat 07:30'da beni uyandır\n• Karımı ara / Kişi adı ara\n• Gmail'deki önemli mailleri raporla (ilk bağlantı gerekir)\n• Hatırla: bilgi / Notlarım / Notlarımı sil\n• Mikrofon ve sesli yanıt düğmeleri. Destek varsa yerel çalışır.");
+            result.accept("Yerel sohbet: normal bir soru yazın.\nDoğal dilde komut ver; anlaşılamayan görevleri Qwen planlar (model gerekir).\nTelefon araçları:\n• Telefon durumu / Pil durumu\n• Saat kaç / Bugün hangi gün\n• YouTube aç / Uygulama aç: Kamera\n• Wi-Fi aç / Bluetooth aç / Bluetooth cihazlarını listele / Wi-Fi bağlan\n• Fener aç / Ses %50 / Parlaklığı %60 yap\n• Uygulamalarımı göster / Oyunlarımı göster / Kamera aç / Alarmlarımı göster\n• SMS yaz: numara | metin / Etkinlik ekle: başlık / Haritada ara: yer\n• Web ara: konu (tarayıcıyı açar, internet gerekir)\n• 5 dakika zamanlayıcı / Saat 07:30'da beni uyandır\n• Karımı ara / Kişi adı ara\n• Önemli mailleri raporla / Bildirimleri raporla (ilk Android bildirim erişimi gerekir)\n• Hatırla: bilgi / Notlarım / Notlarımı sil\n• Mikrofon ve sesli yanıt düğmeleri. Destek varsa yerel çalışır.");
             return true;
         }
         if(s.matches("(telefon|cihaz|pil|batarya) durumu(nu göster|nu söyle)?")||s.equals("telefonun durumu")||s.equals("pil yüzde kaç")){

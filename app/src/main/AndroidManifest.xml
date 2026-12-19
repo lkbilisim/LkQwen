@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-permission android:name="android.permission.CALL_PHONE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
@@ -20,10 +23,22 @@
         <intent><action android:name="android.speech.RecognitionService"/></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     </queries>
-    <application android:label="LK Qwen" android:icon="@drawable/ic_lk" android:theme="@style/LKQwenTheme" android:allowBackup="false" android:extractNativeLibs="true" android:networkSecurityConfig="@xml/network_security">
-        <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+    <application android:label="Mehir AI" android:icon="@drawable/ic_lk" android:theme="@style/LKQwenTheme" android:allowBackup="false" android:extractNativeLibs="true" android:networkSecurityConfig="@xml/network_security">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.ASSIST"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
         </activity>
+        <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="microphone"/>
+        <service android:name=".MehirNotificationListener" android:label="Mehir AI · Bildirimler" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
+        <service android:name=".MehirInteractionService" android:label="Mehir AI" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService"/></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/mehir_voice_interaction"/>
+        </service>
+        <service android:name=".MehirSessionService" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true"/>
+        <service android:name=".MehirRecognitionService" android:permission="android.permission.BIND_SPEECH_RECOGNITION" android:exported="true">
+            <intent-filter><action android:name="android.speech.RecognitionService"/></intent-filter>
+        </service>
     </application>
 </manifest>

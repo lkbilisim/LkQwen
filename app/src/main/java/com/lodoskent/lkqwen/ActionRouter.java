@@ -14,7 +14,7 @@ final class ActionRouter {
         "fener aç","fener kapat","ses artır","ses azalt","ses seviyesi","ses kapat",
         "ekran ayarları","ses ayarları","mobil veri ayarları","uçak modu ayarları","hotspot ayarları",
         "konum ayarları","rahatsız etme ayarları","pil tasarrufu ayarları","bildirim ayarları","depolama ayarları",
-        "kamerayı aç","video çek","dosyaları aç","alarmları göster","gmail önemli mailleri raporla"));
+        "kamerayı aç","video çek","dosyaları aç","alarmları göster","gmail önemli mailleri raporla","e-posta bildirimlerini raporla","bildirimleri raporla"));
     private static String norm(String s){return s.toLowerCase(TR).trim().replace('’','\'');}
     static boolean isInstruction(String input){
         String s=norm(input);
@@ -39,7 +39,7 @@ final class ActionRouter {
         // Model-derived calls, alarms, mail access, saving notes and external text need review
         // when the explicit direct parser could not verify the user's target or meaning.
         return s.startsWith("ara:")||s.contains("alarm kur")||s.contains("beni uyandır")||
-            s.equals("gmail önemli mailleri raporla")||s.startsWith("hatırla:")||s.startsWith("sms yaz:")||
+            (s.equals("gmail önemli mailleri raporla")||s.equals("e-posta bildirimlerini raporla")||s.equals("bildirimleri raporla"))||s.startsWith("hatırla:")||s.startsWith("sms yaz:")||
             s.startsWith("etkinlik ekle:")||s.startsWith("web ara:")||s.startsWith("haritada ara:")||s.startsWith("yol tarifi:")||
             !isInstruction(o);
     }

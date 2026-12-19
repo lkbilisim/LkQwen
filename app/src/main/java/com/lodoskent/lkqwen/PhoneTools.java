@@ -176,7 +176,7 @@ final class PhoneTools {
         }
         if(days.isEmpty()&&s.contains("her hafta")){result.accept("Haftalık özel gün alarmı için Saat uygulamasını kullan.");return;}
         String time=String.format(TR,"%02d:%02d",hm[0],hm[1]);
-        String assistantName=activity.getPreferences(0).getString("assistant_name","LK Qwen");
+        String assistantName=activity.getPreferences(0).getString("assistant_name","Mehir AI");
         try{
             Intent i=new Intent(AlarmClock.ACTION_SET_ALARM)
                 .putExtra(AlarmClock.EXTRA_HOUR,hm[0]).putExtra(AlarmClock.EXTRA_MINUTES,hm[1])

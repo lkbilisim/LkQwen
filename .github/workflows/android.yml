@@ -59,8 +59,7 @@ jobs:
         run: |
           command -v sdkmanager
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Install NDK for native rebuild
-        if: steps.reuse.outputs.ok != 'true'
+      - name: Install NDK for ARM64 voice engine
         run: sdkmanager "ndk;27.2.12479018"
       - name: Build native ARM64 inference engine
         if: steps.reuse.outputs.ok != 'true'
@@ -82,11 +81,42 @@ jobs:
           cp "$RUNNER_TEMP/llama/LICENSE" app/src/main/assets/llama-cpp-LICENSE.txt
           file app/src/main/jniLibs/arm64-v8a/liblkqwen.so
           "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d app/src/main/jniLibs/arm64-v8a/liblkqwen.so
+      - name: Build pinned Whisper ARM64 speech engine
+        run: |
+          git clone --depth 1 --branch v1.8.3 https://github.com/ggml-org/whisper.cpp.git "$RUNNER_TEMP/whisper"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          cmake -S "$RUNNER_TEMP/whisper" -B "$RUNNER_TEMP/whisper-native" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8-a -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DGGML_BACKEND_DL=OFF \
+            -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=OFF -DWHISPER_CURL=OFF -DWHISPER_SDL2=OFF
+          cmake --build "$RUNNER_TEMP/whisper-native" --target whisper-cli -j 4
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/voice
+          cp "$RUNNER_TEMP/whisper-native/bin/whisper-cli" app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so
+          cp "$RUNNER_TEMP/whisper/LICENSE" app/src/main/assets/voice/whisper-LICENSE.txt
+          readelf -h app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so | grep AArch64
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d app/src/main/jniLibs/arm64-v8a/libmehirwhisper.so
+      - name: Bundle offline voice models
+        run: |
+          mkdir -p app/src/main/assets/voice
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 300 \
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/c521a4b02f422512d734391fdf08bb08c0862f68/ggml-base-q5_1.bin' \
+            -o app/src/main/assets/voice/whisper-base-q5_1.bin
+          (cd app/src/main/assets/voice && echo '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  whisper-base-q5_1.bin' | sha256sum -c -)
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 300 \
+            'https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip' \
+            -o app/src/main/assets/voice/vosk-tr.zip
+          unzip -tq app/src/main/assets/voice/vosk-tr.zip
+          unzip -l app/src/main/assets/voice/vosk-tr.zip | grep 'final.mdl'
+          curl --fail --location --retry 3 --connect-timeout 30 'https://raw.githubusercontent.com/alphacep/vosk-api/master/COPYING' -o app/src/main/assets/voice/vosk-LICENSE.txt
+          (cd app/src/main/assets/voice && sha256sum whisper-base-q5_1.bin vosk-tr.zip > MODEL-SHA256.txt)
       - name: Test local command routing
         run: |
           mkdir -p "$RUNNER_TEMP/lkqwen-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java tests/ActionRouterSelfTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ActionRouterSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.VoiceTextSelfTest
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK
@@ -94,14 +124,18 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           unzip -tq "$APK"
           unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
+          unzip -l "$APK" | grep 'lib/arm64-v8a/libmehirwhisper.so'
+          unzip -l "$APK" | grep 'lib/arm64-v8a/libvosk.so'
+          unzip -l "$APK" | grep 'assets/voice/vosk-tr.zip'
+          unzip -l "$APK" | grep 'assets/voice/whisper-base-q5_1.bin'
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/LKQwen-0.5.0-assistant-q6.apk
+          cp "$APK" dist/MehirAI-LKQwen-0.6.0-q6.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: LKQwen-Assistant-Q6-Android-ARM64
+          name: MehirAI-LKQwen-Q6-Android-ARM64
           path: dist/
           if-no-files-found: error
       - name: Publish direct APK download
@@ -110,11 +144,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.5.0-assistant-q6
+          TAG=v0.6.0-mehir-q6
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/LKQwen-0.5.0-assistant-q6.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-LKQwen-0.6.0-q6.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/LKQwen-0.5.0-assistant-q6.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "LK Qwen 0.5.0 Q6 · Kişisel Asistan" \
-              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Custom assistant identity, automatic local command planning, Android device controls, shared GGUF backup. Android permissions still apply; physical device test pending. Debug signature may differ; preserve model/data before uninstall." --prerelease
+            gh release create "$TAG" dist/MehirAI-LKQwen-0.6.0-q6.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.6.0 · Yerel Q6" \
+              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Mehir AI branding, bundled Whisper Base and Turkish Vosk, opt-in wake service, selected-app notification reports and Android assistant role. Full provider OAuth pending; device tests pending. Debug signature may differ; preserve model/data before uninstall." --prerelease
           fi

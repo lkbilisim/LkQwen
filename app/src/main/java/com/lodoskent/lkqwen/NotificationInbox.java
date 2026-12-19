@@ -1,0 +1,78 @@
+package com.lodoskent.lkqwen;
+
+import android.app.Notification;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
+import android.provider.Settings;
+import java.text.DateFormat;
+import java.util.*;
+
+/** Only explicitly selected apps are captured. Bounded in-memory notification previews, not mailbox contents. */
+final class NotificationInbox {
+    private static final Set<String> DEFAULT_MAIL=new HashSet<>(Arrays.asList("com.google.android.gm","com.microsoft.office.outlook","com.yahoo.mobile.client.android.mail","ch.protonmail.android","com.samsung.android.email.provider","com.android.email","com.fsck.k9","net.thunderbird.android","eu.faircode.email","com.my.mail","com.ninefolders.hd3","com.mail.mobile.android.mail"));
+    private static final LinkedHashMap<String,Entry> entries=new LinkedHashMap<>();
+    private static final Locale TR=Locale.forLanguageTag("tr-TR");
+    private static final int MAX=100;
+    private static class Entry{String app,pkg,title,body;long time;boolean mail;}
+    static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("mehir_notification_choices",Context.MODE_PRIVATE);}
+    static Set<String> selected(Context c,boolean mail){return new HashSet<>(prefs(c).getStringSet(mail?"mail_apps":"general_apps",mail?DEFAULT_MAIL:Collections.emptySet()));}
+    static synchronized void configure(Context c,boolean mail,Set<String> apps){
+        prefs(c).edit().putStringSet(mail?"mail_apps":"general_apps",new HashSet<>(apps)).apply();
+        Set<String> allowed=selected(c,true);allowed.addAll(selected(c,false));entries.entrySet().removeIf(e->!allowed.contains(e.getValue().pkg));
+    }
+    static boolean granted(Context c){
+        String enabled=Settings.Secure.getString(c.getContentResolver(),"enabled_notification_listeners");if(enabled==null)return false;
+        ComponentName own=new ComponentName(c,MehirNotificationListener.class);
+        for(String value:enabled.split(":")){ComponentName n=ComponentName.unflattenFromString(value);if(own.equals(n))return true;}return false;
+    }
+    private static String clip(CharSequence value,int limit){
+        if(value==null)return "";String s=value.toString().replaceAll("[\\p{Cntrl}&&[^\\n\\t]]"," ").replaceAll("\\s+"," ").trim();
+        return s.length()>limit?s.substring(0,limit)+"…":s;
+    }
+    static synchronized void accept(Context c,StatusBarNotification sbn){
+        if(sbn==null||sbn.getNotification()==null)return;
+        String pkg=sbn.getPackageName();Set<String> mail=selected(c,true);boolean isMail=mail.contains(pkg);
+        if(!isMail&&!selected(c,false).contains(pkg))return;
+        Notification notification=sbn.getNotification();
+        if((notification.flags&Notification.FLAG_GROUP_SUMMARY)!=0||notification.extras==null)return;
+        Bundle e=notification.extras;
+        String title=clip(e.getCharSequence(Notification.EXTRA_TITLE),140),body=clip(e.getCharSequence(Notification.EXTRA_BIG_TEXT),360);
+        if(body.isEmpty())body=clip(e.getCharSequence(Notification.EXTRA_TEXT),360);
+        if(title.isEmpty()&&body.isEmpty())return;
+        // Never capture password or verification-code notifications in reports.
+        String hay=(title+" "+body).toLowerCase(TR);
+        if(hay.contains("doğrulama kod")||hay.contains("verification code")||hay.contains("one-time password")||hay.contains("tek kullanımlık şifre")||hay.contains("otp code"))return;
+        Entry v=new Entry();v.pkg=pkg;v.title=title;v.body=body;v.time=sbn.getPostTime();v.mail=isMail;
+        try{PackageManager pm=c.getPackageManager();v.app=pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).toString();}catch(Exception ex){v.app=pkg;}
+        entries.remove(sbn.getKey());entries.put(sbn.getKey(),v);
+        while(entries.size()>MAX)entries.remove(entries.keySet().iterator().next());
+    }
+    static synchronized void clear(){entries.clear();}
+    static final class Report{
+        final String display,context;Report(String display,String context){this.display=display;this.context=context;}
+    }
+    static synchronized Report report(Context c,boolean mail){
+        if(!granted(c))return new Report("Önce Android bildirim erişimini aç ve raporlanacak uygulamaları seç.","");
+        ArrayList<Entry> list=new ArrayList<>();
+        Set<String> selection=selected(c,mail);if(!mail)selection.addAll(selected(c,true));
+        long since=System.currentTimeMillis()-7L*86400000;
+        for(Entry x:entries.values())if(selection.contains(x.pkg)&&x.time>=since)list.add(x);
+        list.sort((x,y)->Long.compare(y.time,x.time));
+        String title=mail?"E-posta bildirimleri":"Telefon bildirimleri";
+        StringBuilder display=new StringBuilder(title+"\n");
+        display.append("Mevcut ve bu oturumda yakalanan seçili bildirimler; tam posta kutusu geçmişi değildir.\n");
+        if(list.isEmpty())return new Report(display+"Henüz raporlanabilir bildirim yok. Yeni bildirim geldiğinde burada görünür.","");
+        int count=Math.min(8,list.size());display.append(count).append(" bildirim gösteriliyor.\n");
+        StringBuilder ctx=new StringBuilder();
+        for(int i=0;i<count;i++){
+            Entry x=list.get(i);String date=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT,TR).format(new Date(x.time));
+            display.append("\n").append(i+1).append(". ").append(x.app).append(" • ").append(date).append("\n").append(x.title);
+            if(!x.body.isEmpty())display.append("\n").append(x.body);
+            String line=(i+1)+". "+clip(x.app,45)+" | "+clip(x.title,90)+" | "+clip(x.body,130)+"\n";
+            if(ctx.length()+line.length()<1700)ctx.append(line);
+        }
+        return new Report(display.toString(),ctx.toString());
+    }
+}

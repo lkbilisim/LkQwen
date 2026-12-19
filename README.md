@@ -1,3 +1,20 @@
+# Mehir AI Mobil 0.6.0 (LKQwen)
+ 
+Görünen uygulama ve varsayılan asistan adı Mehir AI; teknik proje adı, GitHub deposu, Android applicationId ve kalıcı Q6 model yolu LKQwen olarak kalır. LodosKentHost/MAA ana Mehir AI'dan tamamen bağımsızdır.
+
+## Yeni motorlar ve entegrasyonlar
+- Whisper.cpp v1.8.3 ARM64 CLI, resmi çok dilli Whisper Base Q5_1 (59,7 MB, sabit SHA-256); Türkçe komutları telefonda çözümler. Vosk Android 0.3.75 + resmi küçük Türkçe model v0.3 (yaklaşık 35 MB arşiv) uyandırma algılayıcısı ve Whisper başarısız olursa yerel STT yedeğidir. Ses modelleri APK içinde; ilk kullanımda özel depoya açılır. İsteğe bağlı Android çevrimdışı Türkçe TTS kullanılır.
+- Adaptif enerji tabanlı VAD, kısa ön-tampon, konuşma bitişi algılama, destek varsa Android NoiseSuppressor ve AGC. Ham ortam sesi kaydedilmez; yalnız komutun geçici WAV dosyası Whisper işleminden sonra silinir. Vosk uyandırma ifadesi tanıması yalnız yerel; özel isim doğruluğu model sözlüğüne bağlı, fiziksel test gerekli.
+- Ayarlarda sesle uyandırma aç/kapat ve özel kelime (varsayılan Hey Mehir); asistan adı değişince özel kelime ayrıca tanımlanmamışsa güncellenir. Kullanıcı başlatmalı mikrofon foreground service, sürekli bildirim ile kapatma. Default Android assistant rolü için VoiceInteractionService/session; üçüncü taraf ASR istemcileri desteklenmez. Kilit açıkken asistan seçiliyse komutla oturum başlatmayı dener; değilse bildirimden Mehir AI açılır. Kilitli ekranda komut otomatik yürütülmez. Üretici pil/arka plan kısıtları ve kesintisiz ekran kapalı uyandırma fiziksel cihazda test edilmeli. Pil ve RAM için VAD, yalnız kısa komutta Whisper işlemi, Qwen yalnız görev/sohbet gerektiğinde; TTS/işlem sırasında uyandırma bastırılır.
+- İlk kurulum ve izin yönetimi: kullanıcı mikrofon, rehber, arama, kamera/fener, Bluetooth ve bildirim izinlerini seçer. Varsayılan asistan ve bildirim erişimi ayrı Android onayıdır. Önceki arama, alarm, uygulama, cihaz kontrolleri, model yedeği ve tasarım korunur.
+- Genel posta/bildirim motoru: Gmail, Outlook, Yahoo, Proton Mail, Samsung Email, Thunderbird ve diğer seçilen mevcut uygulamaların bildirim önizlemeleri. İzin sonrası kullanıcı seçili uygulama listelerini düzenler. Son 100 önizleme RAM'de tutulur; oturum sona ererse geçmiş silinir. Tam posta kutusu değildir; bildirimi gizli/kapalı iletiler görünmez. Raporlama yerel Qwen ile, ham metin sohbet geçmişine yazılmaz, bildirim içindeki talimatlar yürütülmez. Bildirim yetkisi kapatılabilir ve önizlemeler temizlenebilir. Gmail için önceki isteğe bağlı uygulama şifresi ile salt okunur posta kutusu bağlantısı ayrı tutulur. Google/Microsoft OAuth istemci kayıtları sağlanmadığı için tüm sağlayıcıların tam posta kutusu yetkilendirmesi henüz eklenmedi. Normal hesap şifresi istenmez.
+- Mehir AI Q6/K model çalışma ve paylaşılan model yedeği korunur. Android sistem ve uygulama izin sınırları, belirsiz model planı için hedef teyidi devam eder.
+
+## Derleme ve limitler
+GitHub Actions yerel planlama, uyandırma metin eşleştirme, ARM64 motor, model varlığı, Whisper SHA-256, Vosk ZIP bütünlüğü, APK arşivi ve imza kontrolü yapar. Bu gerçek Android donanım testi değildir. Vosk sağlayıcısı bu model için yayınlanmış SHA-256 sunmadığından resmi HTTPS kaynağı, ZIP doğrulaması ve derlemede kaydedilen SHA kullanılır. Mehir AI ana sunucu projesiyle bağlantı kurulmaz. Debug imzası önceki sürümden farklı olabilir; kaldırmadan önce paylaşılan Q6 yedeğini koruyun.
+ 
+---
+ 
 # LK Qwen 0.5.0 — Kişisel telefon asistanı (Q6)
 
 Mevcut lacivert arayüz ile Qwen3.5 2B Q6_K (llama.cpp ARM64) korunur. Mehir AI bağımsızdır; hiçbir harici AI API kullanılmaz.
