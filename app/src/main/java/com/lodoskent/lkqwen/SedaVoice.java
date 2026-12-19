@@ -53,7 +53,7 @@ final class SedaVoice implements AutoCloseable {
         if(asr!=null)return;
         close();OnlineRecognizerConfig cfg=new OnlineRecognizerConfig();
         cfg.setModelConfig(model());cfg.setDecodingMethod("modified_beam_search");
-        cfg.setMaxActivePaths(4);cfg.setEnableEndpoint(false);
+        cfg.setMaxActivePaths(8);cfg.setEnableEndpoint(false);
         asr=new OnlineRecognizer(null,cfg);
     }
     String recognize(byte[] pcm){

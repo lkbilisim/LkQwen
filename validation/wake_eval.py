@@ -103,33 +103,42 @@ for name in ("seda-v0.2",):
         kw=root/(name+".txt")
         # Exact Turkish words encoded as transducer units. No phonetic aliases.
         kw.write_text("\n".join(" ".join(s)+" @wake" for s in seg)+"\n")
-        recognizer=sherpa_onnx.OnlineRecognizer.from_transducer(
-            tokens=tokens,encoder=enc,decoder=dec,joiner=join,
-            num_threads=2,sample_rate=16000,feature_dim=80,decoding_method="modified_beam_search",max_active_paths=4)
-        asr_results={}
-        for key in ["pos1","pos2","pos3","pos4","neg1","neg2","cmd1","cmd2","cmd3"]:
-            a,sr=samples(audio/(key+".wav"))
-            st=recognizer.create_stream();st.accept_waveform(sr,np.concatenate([a,np.zeros(sr,dtype=np.float32)]));st.input_finished()
-            while recognizer.is_ready(st):recognizer.decode_stream(st)
-            result=recognizer.get_result(st)
-            asr_results[key]=result
-            print("ASR",name,key,repr(result),flush=True)
-        import unicodedata
+        import unicodedata, gc
         def norm(t):return "".join(ch for ch in unicodedata.normalize("NFD",t.casefold()) if unicodedata.category(ch)!="Mn").replace("ı","i")
-        for key,words in {"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"]}.items():
-            heard=norm(asr_results[key])
-            assert all(word in heard for word in words), (key,heard,words)
+        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"]}
+        configurations=[]
+        for variant in ("c8","c16","c32","final"):
+            if variant=="c8": e,d,j=enc,dec,join
+            else:
+                e,d,j=[hf_hub_download(repo_id="atasoglu/"+name,filename=variant+"/"+f,revision=sha) for f in ("encoder.int8.onnx","decoder.onnx","joiner.int8.onnx")]
+            for lm_scale in (0.0,0.3):
+                args={}
+                if lm_scale:
+                    args={"lm":hf_hub_download(repo_id="atasoglu/"+name,filename="lm/rnnlm.int8.onnx",revision=sha),"lm_scale":lm_scale}
+                rec=sherpa_onnx.OnlineRecognizer.from_transducer(tokens=tokens,encoder=e,decoder=d,joiner=j,num_threads=2,sample_rate=16000,feature_dim=80,decoding_method="modified_beam_search",max_active_paths=8,model_type="zipformer2",**args)
+                results_asr={}
+                for key in wordsets:
+                    a,sr=samples(audio/(key+".wav"))
+                    st=rec.create_stream();st.accept_waveform(sr,np.concatenate([a,np.zeros(sr,dtype=np.float32)]));st.input_finished()
+                    while rec.is_ready(st):rec.decode_stream(st)
+                    results_asr[key]=rec.get_result(st)
+                n=sum(all(word in norm(results_asr[k]) for word in words) for k,words in wordsets.items())
+                print("ASR_VARIANT",variant,lm_scale,n,json.dumps(results_asr,ensure_ascii=False),flush=True)
+                configurations.append((variant,lm_scale,n,results_asr))
+                del st,rec
+                gc.collect()
+        asr_results=configurations[0][3]
         for score,threshold in ((1.5,.25),):
             kws=sherpa_onnx.KeywordSpotter(tokens=tokens,encoder=enc,decoder=dec,joiner=join,
                 num_threads=2,keywords_file=str(kw),max_active_paths=8,keywords_score=score,
                 keywords_threshold=threshold,num_trailing_blanks=1,provider="cpu")
             results={key:detect(kws,audio/(key+".wav"))=="wake" for key in phrases}
             pos=sum(results[k] for k in phrases if k.startswith("pos"));neg=sum(results[k] for k in phrases if not k.startswith("pos"))
-            row={"model":name,"revision":sha,"files":files,"score":score,"threshold":threshold,"positive":pos,"false_positive":neg,"results":results,"segments":[" ".join(x) for x in seg],"asr_commands":{k:v for k,v in asr_results.items() if k.startswith("cmd")}}
+            row={"asr_variants":configurations,"model":name,"revision":sha,"files":files,"score":score,"threshold":threshold,"positive":pos,"false_positive":neg,"results":results,"segments":[" ".join(x) for x in seg],"asr_commands":{k:v for k,v in asr_results.items() if k.startswith("cmd")}}
             report.append(row);print("RESULT",json.dumps(row,ensure_ascii=False),flush=True)
     except Exception as e:
         print("MODEL ERROR",name,repr(e),flush=True)
 (root/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
 passed=[x for x in report if x["positive"]==4 and x["false_positive"]==0]
 print("PASSED CANDIDATES",json.dumps(passed,ensure_ascii=False),flush=True)
-if not passed:sys.exit(1)
+if not passed or not any(x["asr_variants"][0][2]==3 for x in passed):sys.exit(1)

@@ -16,6 +16,8 @@ on:
       - '.gitmodules'
       - '*.gradle'
       - '.github/workflows/android.yml'
+      - '.github/workflows/wake-evaluation.yml'
+      - 'validation/**'
 permissions:
   contents: write
 concurrency:
