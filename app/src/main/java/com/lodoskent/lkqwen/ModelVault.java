@@ -1,0 +1,62 @@
+package com.lodoskent.lkqwen;
+
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import java.io.*;
+import java.util.function.LongConsumer;
+
+/** A durable public GGUF backup. App-private runtime copy is kept for the native mmap engine. */
+final class ModelVault {
+    static final String FILE_NAME="Qwen3.5-2B-Q6_K.gguf";
+    static final String DIRECTORY=Environment.DIRECTORY_DOWNLOADS+"/LKQwen/";
+    interface Check {void run()throws IOException;}
+    private final ContentResolver resolver;
+    ModelVault(Context c){resolver=c.getContentResolver();}
+    Uri find(){
+        if(Build.VERSION.SDK_INT<29)return null;
+        try(Cursor c=resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            new String[]{MediaStore.MediaColumns._ID,MediaStore.MediaColumns.SIZE},
+            MediaStore.MediaColumns.DISPLAY_NAME+"=? AND "+MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.IS_PENDING+"=0",
+            new String[]{FILE_NAME,DIRECTORY},MediaStore.MediaColumns.DATE_MODIFIED+" DESC")){
+            if(c!=null&&c.moveToFirst()&&c.getLong(1)>1024*1024)return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,c.getLong(0));
+        }catch(RuntimeException ignored){}
+        return null;
+    }
+    Uri archive(File model,Check check,LongConsumer progress)throws IOException{
+        if(Build.VERSION.SDK_INT<29)throw new IOException("Android 9 ve öncesinde model yedeği için dosya seçiciyi kullan.");
+        Uri existing=find();
+        if(existing!=null){
+            try(Cursor c=resolver.query(existing,new String[]{MediaStore.MediaColumns.SIZE},null,null,null)){
+                if(c!=null&&c.moveToFirst()&&c.getLong(0)==model.length())return existing;
+            }catch(RuntimeException ignored){}
+        }
+        ContentValues values=new ContentValues();values.put(MediaStore.MediaColumns.DISPLAY_NAME,FILE_NAME);
+        values.put(MediaStore.MediaColumns.MIME_TYPE,"application/octet-stream");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH,DIRECTORY);values.put(MediaStore.MediaColumns.IS_PENDING,1);
+        Uri uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+        if(uri==null)throw new IOException("Paylaşılan model dosyası oluşturulamadı.");
+        boolean success=false;
+        try{
+            copy(model,uri,check,progress);
+            ContentValues completed=new ContentValues();completed.put(MediaStore.MediaColumns.IS_PENDING,0);
+            if(resolver.update(uri,completed,null,null)!=1)throw new IOException("Model yedeği tamamlanamadı.");
+            success=true;return uri;
+        }finally{if(!success)try{resolver.delete(uri,null,null);}catch(RuntimeException ignored){}}
+    }
+    void copy(File model,Uri uri,Check check,LongConsumer progress)throws IOException{
+        long total=0,last=0;
+        try(InputStream in=new FileInputStream(model);OutputStream out=resolver.openOutputStream(uri,"wt")){
+            if(out==null)throw new IOException("Model yedeği açılamadı.");
+            byte[] buf=new byte[1024*1024];int n;
+            while((n=in.read(buf))!=-1){check.run();out.write(buf,0,n);total+=n;if(total-last>=16*1024*1024){last=total;progress.accept(total);}}
+            out.flush();check.run();if(total!=model.length())throw new IOException("Model yedeği eksik.");
+        }
+    }
+}

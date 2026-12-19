@@ -82,6 +82,11 @@ jobs:
           cp "$RUNNER_TEMP/llama/LICENSE" app/src/main/assets/llama-cpp-LICENSE.txt
           file app/src/main/jniLibs/arm64-v8a/liblkqwen.so
           "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d app/src/main/jniLibs/arm64-v8a/liblkqwen.so
+      - name: Test local command routing
+        run: |
+          mkdir -p "$RUNNER_TEMP/lkqwen-tests"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java tests/ActionRouterSelfTest.java
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ActionRouterSelfTest
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK
@@ -92,11 +97,11 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/LKQwen-0.4.0-phone-q6.apk
+          cp "$APK" dist/LKQwen-0.5.0-assistant-q6.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: LKQwen-UI-Q6-Android-ARM64
+          name: LKQwen-Assistant-Q6-Android-ARM64
           path: dist/
           if-no-files-found: error
       - name: Publish direct APK download
@@ -105,11 +110,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.4.0-phone-q6
+          TAG=v0.5.0-assistant-q6
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/LKQwen-0.4.0-phone-q6.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/LKQwen-0.5.0-assistant-q6.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/LKQwen-0.4.0-phone-q6.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "LK Qwen 0.4.0 Q6 · Telefon Asistanı" \
-              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Modern native UI, local chat, native phone tools, optional offline voice. Physical device test pending. Debug signing: previous builds may need uninstall." --prerelease
+            gh release create "$TAG" dist/LKQwen-0.5.0-assistant-q6.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "LK Qwen 0.5.0 Q6 · Kişisel Asistan" \
+              --notes "ARM64 Android assistant preview. Qwen3.5-2B Q6_K is downloaded separately. Custom assistant identity, automatic local command planning, Android device controls, shared GGUF backup. Android permissions still apply; physical device test pending. Debug signature may differ; preserve model/data before uninstall." --prerelease
           fi

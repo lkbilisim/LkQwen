@@ -1,3 +1,26 @@
+# LK Qwen 0.5.0 — Kişisel telefon asistanı (Q6)
+
+Mevcut lacivert arayüz ile Qwen3.5 2B Q6_K (llama.cpp ARM64) korunur. Mehir AI bağımsızdır; hiçbir harici AI API kullanılmaz.
+
+### Asistan
+- Ayarlar > Asistanın adı: 1–32 karakter. Başlık, sohbet yanıtı, model kimliği ve alarm etiketi kişiselleşir. İsmiyle başlayan doğrudan komutları da kabul eder.
+- Ayarlar > Varsayılan telefon asistanı: destekleyen Android cihazlarda kullanıcı onayıyla Assistant rolü seçilebilir. Uygulama ASSIST çağrısına yanıt verir; sürekli dinleme yoktur.
+- Sık kullanılan açık komutlar model olmadan Android araçlarına yönlendirilir. Diğer komutlar Qwen ile yerel, izinli tek-komut planlayıcısına aktarılır. Modelin doğrulanmamış arama/alarm/e-posta/harici metin gibi planlarında detay onayı kalır. Asistan rastgele kod çalıştırmaz.
+- Facebook, Instagram, WhatsApp, yüklü oyunlar dahil başlatıcıya kayıtlı uygulamalar adıyla açılır; benzer adlarda seçim gösterilir. “Uygulamalarımı göster” / “Oyunlarımı göster” (oyun sınıflandırması Android etiketine bağlı).
+- Telefon rehberi ve tanımlı eş araması, alarm ve her gün/hafta içi/hafta sonu tekrarlayan alarm, zamanlayıcı, cihaz durumu, Gmail önemli e-posta raporu, notlar ve yerel sesli komutlar korunur.
+- “Fener aç/kapat”, “Ses %50”, “Parlaklığı %60 yap” (ilk sistem izni gerekir), “Kamera aç”, “Video çek”, “Alarmları göster”, “SMS yaz: numara | metin”, “Etkinlik ekle: başlık”, “Haritada ara: yer”.
+- Wi-Fi aç/kapat Android 10+ sistem panelinden; Bluetooth aç Android 13+ sistem onay ekranından; kapatma ve cihaz bağlama/ eşleştirme sistem ayarlarından yapılır. Eşleştirilmiş Bluetooth cihazları ve radyo durumu okunabilir. Mobil veri, uçak modu, hotspot, konum, rahatsız etme, pil, depolama, bildirim ayarları ilgili Android panellerine yönlendirilir. Root veya erişilebilirlik otomasyonu kullanılmaz; Android izinleri ve uygulama sandbox sınırları korunur.
+- Gmail raporunda Google uygulama şifresi ve internet gerekir; model özeti yereldir. SMS/etkinlik taslakları gönderilmez/kaydedilmez; kullanıcı ilgili sistem uygulamasında tamamlar.
+
+### Modelin kalıcı saklanması
+- Android 10+ resmi Q6 indirmesinden veya daha önce kurulmuş resmi Q6 çalışma kopyasından `Download/LKQwen/Qwen3.5-2B-Q6_K.gguf` konumunda paylaşılan yedek oluşturulur. Modelin uygulama çalışma kopyası ve yedeği toplam ~3,14 GB yer tutar.
+- Uygulama kendi yedeğini Android depolama yetkileriyle görebiliyorsa eksik modeli SHA-256 doğrulayarak otomatik geri yükler. Yeniden kurulumda Android eski uygulamadan kalan dosya yetkisini kaldırabilir. Bu durumda GGUF seç / geri yükle ile İndirilenler > LKQwen dosyasını bir defa seç, internetten indirme gerekmez. Özel model zaten seçilen orijinal dosyasında kalır; Ayarlar > Kalıcı model yedeği ile ayrıca dışa aktarılabilir.
+- Daha önceki APK'daki model yalnız uygulamanın özel alanındaysa eski APK'yı kaldırmadan önce veriyi koruman gerekir. Android debug imzası farklı olabilir. Bu sürümde paylaşılan yedek oluştuktan sonra gelecekteki kaldırma/kurulumlarda GGUF korunur.
+- Android 9 ve öncesi için yedeği sistem dosya seçicisiyle elle kaydet.
+- CI doğal dil yönlendirme doğrulamaları ve APK imza/ZIP kontrolü yapar; gerçek telefon/Android OEM davranışı ayrıca test edilmelidir.
+
+---
+
 # LK Qwen 0.4.0 — Telefon Asistanı (Q6)
 
 ## Bu sürüm

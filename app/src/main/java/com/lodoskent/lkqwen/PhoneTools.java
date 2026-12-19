@@ -108,7 +108,8 @@ final class PhoneTools {
         if(needle.equals("babamı"))alias="baba";
         final String wanted=alias;
         permission(Manifest.permission.READ_CONTACTS,CONTACTS_REQUEST,()->{
-            LinkedHashMap<String,String> exact=new LinkedHashMap<>(),partial=new LinkedHashMap<>();
+            LinkedHashMap<String,String> exact=new LinkedHashMap<>(),inflected=new LinkedHashMap<>(),partial=new LinkedHashMap<>();
+            String stem=wanted.replaceAll("(?:y?[ıiuü])$","");
             try(Cursor c=activity.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,ContactsContract.CommonDataKinds.Phone.NUMBER},null,null,null)){
                 if(c!=null)while(c.moveToNext()){
@@ -116,10 +117,11 @@ final class PhoneTools {
                     if(name==null||number.isEmpty())continue;
                     String n=norm(name);
                     if(n.equals(wanted)||n.equals(needle))exact.putIfAbsent(number,name);
+                    else if(stem.length()>=2&&n.equals(stem))inflected.putIfAbsent(number,name);
                     else if(wanted.length()>=2&&(n.startsWith(wanted+" ")||n.endsWith(" "+wanted)||n.equals(wanted+"m")))partial.putIfAbsent(number,name);
                 }
             }catch(RuntimeException ex){result.accept("Rehber okunamadı.");return;}
-            LinkedHashMap<String,String> matches=exact.isEmpty()?partial:exact;
+            LinkedHashMap<String,String> matches=!exact.isEmpty()?exact:!inflected.isEmpty()?inflected:partial;
             if(matches.isEmpty()){result.accept("Rehberde '"+raw+"' bulunamadı. Tam kişi adını yaz.");return;}
             ArrayList<String> numbers=new ArrayList<>(matches.keySet());
             if(numbers.size()==1){call(matches.get(numbers.get(0)),numbers.get(0),result);return;}
@@ -151,37 +153,50 @@ final class PhoneTools {
         return new int[]{h,t};
     }
     private void setAlarm(String user,Consumer<String> result){
-        int[] hm=parseAlarm(user);
-        if(hm==null){result.accept("Alarm saatini belirt: örneğin 'Yarın sabah 07:30'da beni uyandır'.");return;}
-        Calendar now=Calendar.getInstance();int current=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE);
-        int requested=hm[0]*60+hm[1];String s=norm(user);
-        // ACTION_SET_ALARM schedules the next occurrence, not an arbitrary one-off date.
-        if((s.contains("yarın")&&requested>current)||(s.contains("bugün")&&requested<=current)){
-            result.accept("Android Saat uygulaması tek seferlik alarm için bir sonraki saat dilimini kullanır. Belirttiğin gün ile çakıştığından yanlış güne alarm kurmadım. Saat uygulamasında günü kontrol ederek kur.");
-            try{activity.startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS));}catch(RuntimeException ignored){}
-            return;
+        Calendar now=Calendar.getInstance();String s=norm(user);
+        Matcher relative=Pattern.compile("(\\d{1,3})\\s*(dakika|saat)\\s*sonra").matcher(s);
+        int[] hm;
+        if(relative.find()){
+            int amount=Integer.parseInt(relative.group(1)),minutes=amount*(relative.group(2).equals("saat")?60:1);
+            if(minutes<1||minutes>=1440){result.accept("24 saatten kısa bir süre belirt veya kesin saat söyle.");return;}
+            Calendar when=(Calendar)now.clone();when.add(Calendar.MINUTE,minutes);
+            hm=new int[]{when.get(Calendar.HOUR_OF_DAY),when.get(Calendar.MINUTE)};
+        }else{hm=parseAlarm(user);}
+        if(hm==null){result.accept("Alarm saatini belirt: örneğin 'Sabah 07:30'da beni uyandır'.");return;}
+        int current=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE),requested=hm[0]*60+hm[1];
+        ArrayList<Integer> days=new ArrayList<>();
+        if(s.contains("her gün"))for(int day=Calendar.SUNDAY;day<=Calendar.SATURDAY;day++)days.add(day);
+        else if(s.contains("hafta içi"))for(int day=Calendar.MONDAY;day<=Calendar.FRIDAY;day++)days.add(day);
+        else if(s.contains("hafta sonu")){days.add(Calendar.SATURDAY);days.add(Calendar.SUNDAY);}
+        if(days.isEmpty()&&((s.contains("yarın")&&requested>current)||(s.contains("bugün")&&requested<=current)||
+            s.contains("öbür gün")||s.contains("pazartesi")||s.contains("salı")||s.contains("çarşamba")||s.contains("perşembe")||
+            s.contains("cuma")||s.contains("cumartesi")||s.contains("pazar"))){
+            result.accept("Belirtilen gün için tek seferlik alarmı yanlış güne kurmamak adına Saat uygulamasını açıyorum; günü oradan seç.");
+            try{activity.startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS));}catch(RuntimeException ignored){}return;
         }
-        if(s.contains("her gün")||s.contains("hafta içi")||s.contains("hafta sonu")||s.contains("öbür gün")){
-            result.accept("Bu sürüm tek seferlik alarm kurar. Tekrarlayan veya ileri tarihli alarm için Saat uygulamasını kullan.");return;
-        }
+        if(days.isEmpty()&&s.contains("her hafta")){result.accept("Haftalık özel gün alarmı için Saat uygulamasını kullan.");return;}
         String time=String.format(TR,"%02d:%02d",hm[0],hm[1]);
+        String assistantName=activity.getPreferences(0).getString("assistant_name","LK Qwen");
         try{
             Intent i=new Intent(AlarmClock.ACTION_SET_ALARM)
                 .putExtra(AlarmClock.EXTRA_HOUR,hm[0]).putExtra(AlarmClock.EXTRA_MINUTES,hm[1])
-                .putExtra(AlarmClock.EXTRA_MESSAGE,s.contains("uyandır")?"LK Qwen • Uyandırma":"LK Qwen")
+                .putExtra(AlarmClock.EXTRA_MESSAGE,s.contains("uyandır")?assistantName+" • Uyandırma":assistantName)
                 .putExtra(AlarmClock.EXTRA_VIBRATE,true).putExtra(AlarmClock.EXTRA_SKIP_UI,true);
+            if(!days.isEmpty())i.putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS,days);
             activity.startActivity(i);
-            result.accept(time+" için alarm kurma isteği Android Saat uygulamasına gönderildi ("+(requested<=current?"bir sonraki gün":"bugün")+"). Saat uygulamasının alarmı etkinleştirdiğini kontrol edebilirsin.");
+            result.accept(time+" için "+(!days.isEmpty()?"tekrarlayan ":"")+"alarm isteği Android Saat uygulamasına gönderildi"+(days.isEmpty()?" ("+(requested<=current?"bir sonraki gün":"bugün")+")":"")+".");
         }catch(RuntimeException ex){result.accept("Saat uygulaması alarm isteğini kabul etmedi.");}
     }
     boolean handle(String input,Consumer<String> result){
         String s=norm(input);
+        if(s.contains("nasıl")||s.contains("neden")||s.contains("nedir")||s.matches(".*(?:\\bkurma\\b|\\buyandırma\\b|\\barama\\b).*"))return false;
         if((s.contains("alarm")||s.contains("uyandır"))&&(s.contains("kur")||s.contains("uyandır"))){
             setAlarm(input,result);return true;
         }
         if(s.startsWith("ara:")){lookupContact(input.substring(input.indexOf(':')+1).trim(),result);return true;}
+        if(s.startsWith("ara ")&&s.length()<100){lookupContact(input.substring(4).trim(),result);return true;}
         if(s.startsWith("web ara")||s.startsWith("internette ara")||s.contains("mail")||s.contains("internet")||s.contains("google'da"))return false;
-        Matcher m=Pattern.compile("^(.{1,100}?)\\s+(?:telefonla\\s+)?(?:ara|arar mısın|arayabilir misin)$").matcher(s);
+        Matcher m=Pattern.compile("^(.{1,100}?)\\s+(?:telefonla\\s+)?(?:ara|arar mısın|arayabilir misin|telefon et|telefon aç)$").matcher(s);
         if(m.matches()){
             String target=m.group(1).replaceFirst("^telefon(?:da|dan)\\s+","");lookupContact(target,result);return true;
         }

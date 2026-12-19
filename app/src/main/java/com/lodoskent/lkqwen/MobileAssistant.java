@@ -7,6 +7,9 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.BatteryManager;
@@ -141,27 +144,60 @@ final class MobileAssistant {
         }
         return b.toString();
     }
+    private ArrayList<ResolveInfo> apps(boolean games){
+        Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        LinkedHashMap<String,ResolveInfo> unique=new LinkedHashMap<>();
+        for(ResolveInfo info:activity.getPackageManager().queryIntentActivities(i,0)){
+            if(info.activityInfo==null||activity.getPackageName().equals(info.activityInfo.packageName))continue;
+            ApplicationInfo app=info.activityInfo.applicationInfo;
+            if(games&&(app==null||(app.category!=ApplicationInfo.CATEGORY_GAME&&(app.flags&ApplicationInfo.FLAG_IS_GAME)==0)))continue;
+            unique.putIfAbsent(info.activityInfo.packageName,info);
+        }
+        ArrayList<ResolveInfo> list=new ArrayList<>(unique.values());
+        list.sort((x,y)->String.CASE_INSENSITIVE_ORDER.compare(appLabel(x),appLabel(y)));return list;
+    }
+    private String appLabel(ResolveInfo info){return info.loadLabel(activity.getPackageManager()).toString();}
+    private void startApp(ResolveInfo info,Consumer<String> result){
+        String name=appLabel(info);Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(info.activityInfo.packageName,info.activityInfo.name);
+        try{activity.startActivity(i);result.accept(name+" açılıyor.");}
+        catch(RuntimeException ex){result.accept(name+" açılamadı.");}
+    }
+    private void pickApps(ArrayList<ResolveInfo> list,String title,Consumer<String> result){
+        if(list.isEmpty()){result.accept("Uygulama bulunamadı. Oyunun tam adını söyleyebilirsin.");return;}
+        String[] labels=new String[list.size()];for(int i=0;i<labels.length;i++)labels[i]=appLabel(list.get(i));
+        AlertDialog d=new AlertDialog.Builder(activity).setTitle(title)
+            .setItems(labels,(dialog,index)->startApp(list.get(index),result))
+            .setNegativeButton("Vazgeç",(dialog,w)->result.accept("Uygulama seçimi iptal edildi.")).create();
+        d.setOnCancelListener(dialog->result.accept("Uygulama seçimi iptal edildi."));d.show();
+    }
+    private ArrayList<ResolveInfo> findApps(String label){
+        String needle=norm(label).replace('’','\'').replaceAll("(?:\\s+(?:uygulamasını|uygulamayı|oyununu|oyunu|uygulaması|oyunu))$","")
+            .replaceAll("'(?:[ıiuü]|y[ıiuü]|[ae]|y[ae])$","").trim();
+        ArrayList<ResolveInfo> exact=new ArrayList<>(),inflected=new ArrayList<>(),partial=new ArrayList<>();
+        if(needle.isEmpty())return exact;
+        String shorter=needle.replaceAll("(?:[y]?[ıiuü])$","");
+        String alias=needle.equals("face")?"facebook":needle.equals("insta")?"instagram":needle.equals("whatsappı")?"whatsapp":needle;
+        for(ResolveInfo info:apps(false)){
+            String name=norm(appLabel(info)),pkg=info.activityInfo.packageName.toLowerCase(Locale.ROOT);
+            if(name.equals(needle)||name.equals(alias)||pkg.equals(needle))exact.add(info);
+            else if(shorter.length()>=2&&name.equals(shorter))inflected.add(info);
+            else if(needle.length()>=2&&(name.contains(needle)||name.contains(alias)))partial.add(info);
+        }
+        return !exact.isEmpty()?exact:!inflected.isEmpty()?inflected:partial;
+    }
     private void openApp(String label,Consumer<String> result){
-        String needle=norm(label).replace('’','\'').replaceAll("'(?:[ıiuü]|y[ıiuü]|[ae]|y[ae])$","").trim();
-        if(needle.isEmpty()){result.accept("Örnek: YouTube aç");return;}
-        Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        ArrayList<ResolveInfo> exact=new ArrayList<>(), partial=new ArrayList<>();
-        for(ResolveInfo info:activity.getPackageManager().queryIntentActivities(query,0)){
-            String name=norm(info.loadLabel(activity.getPackageManager()).toString());
-            if(name.equals(needle))exact.add(info);else if(name.contains(needle))partial.add(info);
-        }
-        ArrayList<ResolveInfo> found=exact.isEmpty()?partial:exact;
-        if(found.isEmpty()){result.accept("Uygulama bulunamadı: "+label);return;}
-        if(found.size()>1){
-            StringBuilder b=new StringBuilder("Birden fazla uygulama bulundu. Tam adını yazın:\n");
-            for(int k=0;k<Math.min(12,found.size());k++)b.append(found.get(k).loadLabel(activity.getPackageManager())).append('\n');
-            result.accept(b.toString());return;
-        }
+        if(label.trim().isEmpty()){pickApps(apps(false),"Hangi uygulamayı açayım?",result);return;}
+        ArrayList<ResolveInfo> found=findApps(label);
+        if(found.isEmpty()){result.accept("Uygulama bulunamadı: "+label+". 'Uygulamalarımı göster' diyebilirsin.");return;}
+        if(found.size()>1){pickApps(found,"Hangi uygulamayı açayım?",result);return;}
+        startApp(found.get(0),result);
+    }
+    private void appInfo(String label,Consumer<String> result){
+        ArrayList<ResolveInfo> found=findApps(label);
+        if(found.size()!=1){result.accept("Uygulamanın tam adını belirt.");return;}
         ResolveInfo info=found.get(0);
-        String appName=info.loadLabel(activity.getPackageManager()).toString();
-        Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setClassName(info.activityInfo.packageName,info.activityInfo.name);
-        try{activity.startActivity(i);result.accept(appName+" açılıyor.");}catch(RuntimeException ex){result.accept(appName+" açılamadı.");}
+        launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+info.activityInfo.packageName)),appLabel(info)+" uygulama bilgileri","",result);
     }
     private String deviceStatus(){
         ActivityManager manager=(ActivityManager)activity.getSystemService(Context.ACTIVITY_SERVICE);
@@ -177,7 +213,7 @@ final class MobileAssistant {
     boolean handle(String input,Consumer<String> result){
         String s=norm(input);
         if(s.equals("yardım")||s.equals("araçlar")||s.equals("neler yapabilirsin")){
-            result.accept("Yerel sohbet: normal bir soru yazın.\nQwen planlayıcı: Görev: istediğiniz işi doğal dilde anlatın (model gerekir).\nTelefon araçları:\n• Telefon durumu / Pil durumu\n• Saat kaç / Bugün hangi gün\n• YouTube aç / Uygulama aç: Kamera\n• Ayarlar aç / Wi-Fi ayarları / Bluetooth ayarları\n• Web ara: konu (tarayıcıyı açar, internet gerekir)\n• 5 dakika zamanlayıcı / Saat 07:30'da beni uyandır\n• Karımı ara / Kişi adı ara\n• Gmail'deki önemli mailleri raporla (ilk bağlantı gerekir)\n• Hatırla: bilgi / Notlarım / Notlarımı sil\n• Mikrofon ve sesli yanıt düğmeleri. Destek varsa yerel çalışır.");
+            result.accept("Yerel sohbet: normal bir soru yazın.\nDoğal dilde komut ver; anlaşılamayan görevleri Qwen planlar (model gerekir).\nTelefon araçları:\n• Telefon durumu / Pil durumu\n• Saat kaç / Bugün hangi gün\n• YouTube aç / Uygulama aç: Kamera\n• Wi-Fi aç / Bluetooth aç / Bluetooth cihazlarını listele / Wi-Fi bağlan\n• Fener aç / Ses %50 / Parlaklığı %60 yap\n• Uygulamalarımı göster / Oyunlarımı göster / Kamera aç / Alarmlarımı göster\n• SMS yaz: numara | metin / Etkinlik ekle: başlık / Haritada ara: yer\n• Web ara: konu (tarayıcıyı açar, internet gerekir)\n• 5 dakika zamanlayıcı / Saat 07:30'da beni uyandır\n• Karımı ara / Kişi adı ara\n• Gmail'deki önemli mailleri raporla (ilk bağlantı gerekir)\n• Hatırla: bilgi / Notlarım / Notlarımı sil\n• Mikrofon ve sesli yanıt düğmeleri. Destek varsa yerel çalışır.");
             return true;
         }
         if(s.matches("(telefon|cihaz|pil|batarya) durumu(nu göster|nu söyle)?")||s.equals("telefonun durumu")||s.equals("pil yüzde kaç")){
@@ -221,10 +257,16 @@ final class MobileAssistant {
             launch(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH,min*60).putExtra(AlarmClock.EXTRA_SKIP_UI,true),
                     "Zamanlayıcı",min+" dakika için saat uygulaması açılsın mı?",result);return true;
         }
-        if(s.startsWith("uygulama aç:")){openApp(input.substring(input.indexOf(':')+1),result);return true;}
+        if(s.matches("(?:uygulamalar(?:ımı|ı)? (?:göster|listele)|uygulamalar|uygulama aç|uygulama listesi)")){pickApps(apps(false),"Hangi uygulamayı açayım?",result);return true;}
+        if(s.matches("(?:oyunlar(?:ımı|ı)? (?:göster|listele)|oyunlar|oyun aç|oyun listesi)")){pickApps(apps(true),"Hangi oyunu açayım?",result);return true;}
+        if(s.startsWith("uygulama bilgisi:")){appInfo(input.substring(input.indexOf(':')+1).trim(),result);return true;}
+        if(s.startsWith("uygulama aç:")||s.startsWith("oyun aç:")){openApp(input.substring(input.indexOf(':')+1),result);return true;}
+        if(s.startsWith("aç:")){openApp(input.substring(input.indexOf(':')+1),result);return true;}
+        if(s.startsWith("aç ")&&s.length()<90){openApp(s.substring(3),result);return true;}
         if(s.endsWith(" aç") && s.length()<65 && !s.contains("\n")){openApp(s.substring(0,s.length()-3),result);return true;}
-        if(s.endsWith(" açar mısın")&&s.length()<90){openApp(s.substring(0,s.length()-11).trim(),result);return true;}
-        if(s.endsWith(" açabilir misin")&&s.length()<90){openApp(s.substring(0,s.length()-15).trim(),result);return true;}
+        if(s.endsWith(" açar mısın")&&s.length()<90){openApp(s.substring(0,s.length()-" açar mısın".length()).trim(),result);return true;}
+        if(s.endsWith(" açabilir misin")&&s.length()<90){openApp(s.substring(0,s.length()-" açabilir misin".length()).trim(),result);return true;}
+        if(s.matches(".{1,90} (?:gir|başlat|çalıştır)")){openApp(s.substring(0,s.lastIndexOf(' ')),result);return true;}
         return false;
     }
 }
