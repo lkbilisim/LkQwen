@@ -1,0 +1,40 @@
+name: Turkish native wake engine evaluation
+on:
+  push:
+    branches: [ultron-android-integration]
+    paths:
+      - '.github/workflows/wake-evaluation.yml'
+      - 'validation/wake_eval.py'
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'sherpa-onnx==2.0.4' 'numpy<3' huggingface_hub
+      - name: Download verified existing speech synthesizer
+        run: |
+          mkdir -p "$RUNNER_TEMP/voice-eval"
+          cd "$RUNNER_TEMP/voice-eval"
+          curl -fL --retry 3 'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared.tar.bz2' -o engine.tar.bz2
+          echo '941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0  engine.tar.bz2' | sha256sum -c -
+          tar -xjf engine.tar.bz2
+          curl -fL --retry 3 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2' -o model.tar.bz2
+          echo '82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  model.tar.bz2' | sha256sum -c -
+          tar -xjf model.tar.bz2
+          echo "TTS_EXE=$(find "$PWD" -type f -name sherpa-onnx-offline-tts -print -quit)" >> "$GITHUB_ENV"
+          echo "TTS_DIR=$PWD/sherpa-onnx-supertonic-3-tts-int8-2026-05-11" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$(find "$PWD" -type f -name 'libonnxruntime.so*' -printf '%h\n' | head -n1):${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+      - name: Evaluate actual native keyword spotter on synthetic Turkish commands
+        run: python validation/wake_eval.py "$RUNNER_TEMP/wake-report"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Turkish-wake-engine-evaluation
+          path: ${{ runner.temp }}/wake-report/report.json
+          if-no-files-found: warn
