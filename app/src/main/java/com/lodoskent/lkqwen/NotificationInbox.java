@@ -51,29 +51,36 @@ final class NotificationInbox {
     }
     static synchronized void clear(){entries.clear();}
     static final class Report{
-        final String display,context;Report(String display,String context){this.display=display;this.context=context;}
+        final String display;Report(String display){this.display=display;}
     }
-    static synchronized Report report(Context c,boolean mail){
-        if(!granted(c))return new Report("Önce Android bildirim erişimini aç ve raporlanacak uygulamaları seç.","");
+    private static boolean providerMatches(String pkg,String provider){
+        if("gmail".equals(provider))return "com.google.android.gm".equals(pkg);
+        if("outlook".equals(provider))return "com.microsoft.office.outlook".equals(pkg);
+        return true;
+    }
+    static synchronized Report report(Context c,boolean mail,boolean important,String provider){
+        if(!granted(c))return new Report("Önce Android bildirim erişimini aç ve raporlanacak uygulamaları seç.");
         ArrayList<Entry> list=new ArrayList<>();
         Set<String> selection=selected(c,mail);if(!mail)selection.addAll(selected(c,true));
         long since=System.currentTimeMillis()-7L*86400000;
         entries.entrySet().removeIf(e->e.getValue().time<since);
-        for(Entry x:entries.values())if(selection.contains(x.pkg)&&x.time>=since)list.add(x);
-        list.sort((x,y)->Long.compare(y.time,x.time));
+        for(Entry x:entries.values())if(selection.contains(x.pkg)&&x.time>=since&&providerMatches(x.pkg,provider))list.add(x);
+        list.sort((x,y)->{
+            if(important){int priority=Integer.compare(ReportPriority.score(y.title,y.body),ReportPriority.score(x.title,x.body));if(priority!=0)return priority;}
+            return Long.compare(y.time,x.time);
+        });
         String title=mail?"E-posta bildirimleri":"Telefon bildirimleri";
         StringBuilder display=new StringBuilder(title+"\n");
         display.append("Mevcut ve bu oturumda yakalanan seçili bildirimler; tam posta kutusu geçmişi değildir.\n");
-        if(list.isEmpty())return new Report(display+"Henüz raporlanabilir bildirim yok. Yeni bildirim geldiğinde burada görünür.","");
+        if(important)display.append("Öncelik sırası, bildirimdeki açık aciliyet ve işlem ifadelerine göre belirlenir; önem garantisi değildir.\n");
+        if(list.isEmpty())return new Report(display+"Henüz raporlanabilir bildirim yok. Yeni bildirim geldiğinde burada görünür.");
         int count=Math.min(8,list.size());display.append(count).append(" bildirim gösteriliyor.\n");
-        StringBuilder ctx=new StringBuilder();
         for(int i=0;i<count;i++){
             Entry x=list.get(i);String date=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT,TR).format(new Date(x.time));
             display.append("\n").append(i+1).append(". ").append(x.app).append(" • ").append(date).append("\n").append(x.title);
+            if(important){String hint=ReportPriority.label(ReportPriority.score(x.title,x.body));if(!hint.isEmpty())display.append(" [").append(hint).append(']');}
             if(!x.body.isEmpty())display.append("\n").append(x.body);
-            String line=(i+1)+". "+clip(x.app,45)+" | "+clip(x.title,90)+" | "+clip(x.body,130)+"\n";
-            if(ctx.length()+line.length()<1700)ctx.append(line);
         }
-        return new Report(display.toString(),ctx.toString());
+        return new Report(display.toString());
     }
 }

@@ -186,10 +186,26 @@ jobs:
             --supertonic-voice-style="$DIR/voice.bin" --sid=0 --lang=tr \
             --output-filename="$RUNNER_TEMP/tts-test/mehir-test.wav" "Efendim, seni dinliyorum."
           python3 -c 'import sys,wave; w=wave.open(sys.argv[1]); assert w.getnframes()>w.getframerate()//2; assert any(w.readframes(w.getnframes())); print(w.getframerate(),w.getnframes())' "$RUNNER_TEMP/tts-test/mehir-test.wav"
+          for SAMPLE in positive near; do
+            WORDS="Hey Mehir."; if [ "$SAMPLE" = near ]; then WORDS="Hey Nehir."; fi
+            LD_LIBRARY_PATH="$LIB:$LD_LIBRARY_PATH" "$EXE" \
+              --supertonic-duration-predictor="$DIR/duration_predictor.int8.onnx" \
+              --supertonic-text-encoder="$DIR/text_encoder.int8.onnx" \
+              --supertonic-vector-estimator="$DIR/vector_estimator.int8.onnx" \
+              --supertonic-vocoder="$DIR/vocoder.int8.onnx" \
+              --supertonic-tts-json="$DIR/tts.json" \
+              --supertonic-unicode-indexer="$DIR/unicode_indexer.bin" \
+              --supertonic-voice-style="$DIR/voice.bin" --sid=0 --lang=tr \
+              --output-filename="$RUNNER_TEMP/tts-test/wake-$SAMPLE.wav" "$WORDS"
+          done
+          python3 tests/prepare_wake_pcm.py "$RUNNER_TEMP/tts-test"
       - name: Test local command routing
         run: |
           mkdir -p "$RUNNER_TEMP/lkqwen-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java app/src/main/java/com/lodoskent/lkqwen/WakeKeyword.java app/src/main/java/com/lodoskent/lkqwen/TaskIntent.java app/src/main/java/com/lodoskent/lkqwen/ReportPriority.java tests/WakeKeywordSelfTest.java tests/TaskIntentSelfTest.java
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.WakeKeywordSelfTest "$RUNNER_TEMP/tts-test/wake-1.pcm" "$RUNNER_TEMP/tts-test/wake-2.pcm" "$RUNNER_TEMP/tts-test/wake-3.pcm" "$RUNNER_TEMP/tts-test/wake-4.pcm" "$RUNNER_TEMP/tts-test/wake-negative.pcm" "$RUNNER_TEMP/tts-test/wake-near.pcm"
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.TaskIntentSelfTest
+          python3 tests/check_voice_architecture.py
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ActionRouterSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.VoiceTextSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.AlarmTimeSelfTest
@@ -216,7 +232,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-0.7.4.apk
+          cp "$APK" dist/MehirAI-0.8.0.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -235,11 +251,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.7.4-mehir
+          TAG=v0.8.0-mehir
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-0.7.4.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-0.8.0.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/MehirAI-0.7.4.apk dist/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.7.4 · Lint ve performans temizliği" \
-              --notes "ARM64 Android assistant preview. Lint follow-up: localized status resources, cached vector paths, Android storage allocation checks, application-scoped voice engine, explicit backup exclusions, async Gmail credentials, Android API 36 target, plus prior audit: strict Turkish alarm/duration parsing, compound/informational command guards, model-inferred action review, microphone lifecycle and stale command fixes, wake fallback throttling, model backup SHA-256 verification, speech output resilience, notification privacy and report encoding updates, natural map/web search, spoken percentages and Android lint permission/manifest fixes. Qwen3.5-2B Q6_K is downloaded separately. Custom visible assistant identity, model filename-independent import, local neural Turkish voice, emoji/markup cleanup, continued voice session and echo-aware interruption. Android device tests pending. Notification access still requires consent and Play Protect may block sideloaded permission use. Full provider OAuth pending; device tests pending. Debug signature may differ; preserve model/data before uninstall." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.8.0.apk dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.8.0 · Asistan çekirdeği" \
+              --notes "Independent Android ARM64 assistant. Redesigned standby: explicit one-time three-utterance acoustic wake profile; no Vosk, Whisper or LLM transcription in standby. Voice acknowledgement and explicit conversation boundary. Private reports use actual authorized provider data, deterministic extractive priority hints and no generated mail claims; Turkish mail/device intent regression tests. Existing local Q6 model and appearance retained. Synthetic speech and native/Android lint gates are required; real microphone, lock-screen and phone tests pending. One-time enrollment is not identity authentication and other speakers are not guaranteed. Debug signature may differ; preserve model/data before uninstall." --prerelease
           fi

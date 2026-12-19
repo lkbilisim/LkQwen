@@ -70,8 +70,8 @@ final class GmailReporter {
     }
     private void check()throws IOException{if(cancelled.get()||Thread.currentThread().isInterrupted())throw new IOException("Rapor iptal edildi.");}
     static final class Report{
-        final String display,context;
-        Report(String display,String context){this.display=display;this.context=context;}
+        final String display;
+        Report(String display){this.display=display;}
     }
     private static class Entry{
         String sender,subject,date,excerpt;boolean unread;
@@ -118,7 +118,7 @@ final class GmailReporter {
         }
         return null;
     }
-    Report fetch()throws Exception{
+    Report fetch(boolean important)throws Exception{
         if(!configured())throw new IOException("Önce Ayarlar > Gmail bağlantısı bölümünü tamamla.");
         cancelled.set(false);
         Properties p=new Properties();
@@ -136,11 +136,11 @@ final class GmailReporter {
         Store store=session.getStore("imaps");activeStore=store;Folder folder=null;
         try{
             store.connect("imap.gmail.com",993,account(),password());check();
-            folder=importantFolder(store);check();
-            if(folder==null)throw new IOException("Gmail Önemli etiket klasörü bulunamadı. Gmail'deki Önemli etiketinin IMAP'te gösterildiğini kontrol et.");
+            folder=important?importantFolder(store):store.getFolder("INBOX");check();
+            if(folder==null||!folder.exists())throw new IOException(important?"Gmail Önemli etiket klasörü bulunamadı. Gmail'deki Önemli etiketinin IMAP'te gösterildiğini kontrol et.":"Gmail gelen kutusu açılamadı.");
             folder.open(Folder.READ_ONLY);check();
             int total=folder.getMessageCount();
-            if(total<=0)return new Report("Gmail Önemli klasöründe ileti bulunamadı.","");
+            if(total<=0)return new Report(important?"Gmail Önemli klasöründe ileti bulunamadı.":"Gmail gelen kutusunda ileti bulunamadı.");
             // Bound bandwidth and report scope. Select unread messages ahead of read ones in the latest 30.
             Message[] mail=folder.getMessages(Math.max(1,total-29),total);
             FetchProfile fp=new FetchProfile();fp.add(FetchProfile.Item.ENVELOPE);fp.add(FetchProfile.Item.FLAGS);folder.fetch(mail,fp);
@@ -156,16 +156,14 @@ final class GmailReporter {
                 e.unread=!m.isSet(Flags.Flag.SEEN);try{e.excerpt=textPart(m,0);}catch(Exception ignored){check();e.excerpt="";}
                 entries.add(e);
             }
-            StringBuilder display=new StringBuilder("Gmail • Önemli e-postalar\nSon "+mail.length+" önemli ileti tarandı; "+entries.size()+" ileti raporlandı. Okunmamış olanlar önce gösterilir.\n");
-            StringBuilder ctx=new StringBuilder();int i=0;
+            StringBuilder display=new StringBuilder((important?"Gmail • Önemli e-postalar":"Gmail • Gelen kutusu")+"\nSon "+mail.length+" ileti tarandı; "+entries.size()+" ileti raporlandı. Okunmamış olanlar önce gösterilir.\n");
+            int i=0;
             for(Entry e:entries){
                 i++;display.append("\n").append(i).append(". ").append(e.subject).append(e.unread?"  [Okunmadı]":"").append("\n").append(e.sender).append(" • ").append(e.date);
                 if(!e.excerpt.isEmpty())display.append("\n").append(e.excerpt);
                 display.append('\n');
-                String line=i+". "+clipped(e.subject,80)+" | "+clipped(e.sender,60)+" | "+clipped(e.excerpt,120)+"\n";
-                if(ctx.length()+line.length()<=1500)ctx.append(line);
             }
-            return new Report(display.toString(),ctx.toString());
+            return new Report(display.toString());
         }catch(AuthenticationFailedException denied){throw new IOException("Gmail oturumu kabul etmedi. Ayarlardan uygulama şifresini ve hesabın iki adımlı doğrulamasını kontrol et.");}
         finally{
             if(folder!=null&&folder.isOpen())try{folder.close(false);}catch(Exception ignored){}

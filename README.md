@@ -1,3 +1,24 @@
+# Mehir AI Mobil 0.8.0 — asistan çekirdeği
+
+Bağımsız LKQwen mobil projesi; LodosKentHost veya diğer Mehir AI projesi değişmez.
+
+## Ses mimarisi
+- Bekleme modunda yalnızca üç kullanıcı örneğiyle oluşturulan akustik sözcük profili değerlendirilir. Vosk, Whisper ve dil modeli, ortam sesini metne çevirmek için çağrılmaz. Özel isim Vosk sözlüğünde bulunmasa da tanıtılabilir.
+- Bir defalık, açık kullanıcı katılımlı yerel tanıtım; akustik özellikler uygulama özel alanında saklanır. Ham ses dosyası saklanmaz; profili silme ve ifade değişince yeniden tanıtma seçenekleri vardır. Bu bir ses kimliği doğrulaması değildir; farklı ses ve ortam koşullarında algılama garanti edilmez.
+- Kısa uyandırma VAD sonlandırması (~360 ms sessizlik), cepstral özellikler ve sınırlı DTW; en az iki örnekle eşleşme gerekir. Tanıtımın başarısı gerçek cihazda doğrulanmalıdır.
+- Uyandıktan sonra mikrofon kayıt durdurulur, "Efendim, seni dinliyorum." yanıtı tamamlanır. Daha sonra konuşma oturumu açılır; 45 saniye sessizlik, bitirme komutu veya kilitlenme ile beklemeye dönülür. Uyandırma ifadesini ve komutu ayrı söyle.
+- Konuşma kalitesi için mevcut Vosk, Whisper ve yerel doğal TTS korunur. Kilitli ekranda araç işlemi çalışmaz. Kullanıcı ayarlarından durdurabilir.
+
+## Görev ve rapor mimarisi
+- E-posta/posta bildirimleri okuma niyeti genel sohbetten önce sınıflandırılır. Türkçe e-posta yazım varyantları ve "Epostalarımı okul ve bana anlat" ekran hatası için regresyon testi eklendi.
+- Gmail posta kutusu bağlıysa gerçek IMAP verisini (isteğe göre Gelen Kutusu veya Önemli klasörü, salt okunur) raporlar; bağlanmamışsa açıkça erişim yok der. Diğer seçili posta uygulamalarında yalnızca Android'in izin verilen bildirim önizlemelerini raporlar; tam posta kutusu olduğunu iddia etmez. Açık Gmail aç + raporla birleşik komutu desteklenir.
+- Önerilen öncelikler, gerçek içerikteki açık aciliyet/işlem ifadelerine dayanır. Raporlar kaynak metin, gönderen/uygulama ve tarih bilgisiyle oluşturulur; yapay zekâ serbest metinle posta içeriği uydurmaz. Posta/bildirim raporu yalnız oturum belleğinde gösterilir, kalıcı sohbet veya model bağlamına aktarılmaz.
+- Genel telefon görevleri mevcut denetimli Android araçlarına ve izinli görev planlayıcısına gider. Desteklenmeyen ya da belirsiz araçlar açıklama/teyit ister; sohbet kanalı işlem tamamlamaz.
+- Q6 modeli, model yedeği, önceki tasarım, izin sınırları ve ARM64 dağıtımı korunur. Gerçek telefon algılama doğruluğu, gecikme ve tüm araçların uçtan uca davranışı fiziksel cihaz testine tabidir.
+- CI: akustik profil serileştirme, gürültü/yanlış kalıp, Türkçe sentetik konuşma pozitif/negatif örnekleri, kodda bekleme modu sınırı, komut regresyonu, tüm eski testler, APK doğrulaması ve Android Lint. x86_64 ChromeOS kapsam uyarısı dışında uyarıya izin verilmez.
+
+---
+
 # Mehir AI Mobil 0.7.4 — lint ve performans temizliği
 
 0.7.3 Android lint raporundaki 50 uyarı tek tek ele alındı; herhangi bir lint kuralı topluca kapatılmadı.
