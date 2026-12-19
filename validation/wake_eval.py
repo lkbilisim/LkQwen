@@ -107,11 +107,11 @@ for name in ("seda-v0.2",):
         def norm(t):return "".join(ch for ch in unicodedata.normalize("NFD",t.casefold()) if unicodedata.category(ch)!="Mn").replace("ı","i")
         wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"]}
         configurations=[]
-        for variant in ("c8","c16","c32","final"):
+        for variant in ("c32",):
             if variant=="c8": e,d,j=enc,dec,join
             else:
                 e,d,j=[hf_hub_download(repo_id="atasoglu/"+name,filename=variant+"/"+f,revision=sha) for f in ("encoder.int8.onnx","decoder.onnx","joiner.int8.onnx")]
-            for lm_scale in (0.0,0.3):
+            for lm_scale in (0.3,):
                 args={}
                 if lm_scale:
                     args={"lm":hf_hub_download(repo_id="atasoglu/"+name,filename="lm/rnnlm.int8.onnx",revision=sha),"lm_scale":lm_scale}

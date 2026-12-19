@@ -111,12 +111,15 @@ jobs:
           for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx; do
             curl -fL --retry 3 --connect-timeout 30 --max-time 300 "$BASE/c8/$F" -o "$DIR/$F"
             test -s "$DIR/$F"
+            curl -fL --retry 3 --connect-timeout 30 --max-time 300 "$BASE/c32/$F" -o "$DIR/command-$F"
+            test -s "$DIR/command-$F"
           done
+          curl -fL --retry 3 "$BASE/lm/rnnlm.int8.onnx" -o "$DIR/rnnlm.int8.onnx"
           curl -fL --retry 3 "$BASE/tokens.txt" -o "$DIR/tokens.txt"
           curl -fL --retry 3 "$BASE/README.md" -o "$DIR/MODEL-CARD.md"
           curl -fL --retry 3 'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt' -o "$DIR/MODEL-LICENSE.txt"
-          printf '%s\n' 'Seda v0.2 by atasoglu — CC BY-SA 4.0' 'https://huggingface.co/atasoglu/seda-v0.2' 'Pinned upstream revision: 032365c4fbe10411e3ae367b5f2e8eabb0711a82; c8 ONNX transducer and tokens reused unchanged.' > "$DIR/MODEL-NOTICE.txt"
-          (cd "$DIR" && sha256sum encoder.int8.onnx decoder.onnx joiner.int8.onnx tokens.txt > SHA256SUMS.txt)
+          printf '%s\n' 'Seda v0.2 by atasoglu — CC BY-SA 4.0' 'https://huggingface.co/atasoglu/seda-v0.2' 'Pinned upstream revision: 032365c4fbe10411e3ae367b5f2e8eabb0711a82; c8 and c32 ONNX exports of the same transducer, upstream RNN LM and tokens reused unchanged.' > "$DIR/MODEL-NOTICE.txt"
+          (cd "$DIR" && sha256sum encoder.int8.onnx decoder.onnx joiner.int8.onnx command-encoder.int8.onnx command-decoder.onnx command-joiner.int8.onnx rnnlm.int8.onnx tokens.txt > SHA256SUMS.txt)
           cat "$DIR/SHA256SUMS.txt"
       - name: Bundle verified local neural Turkish voice
         run: |
@@ -206,7 +209,7 @@ jobs:
           PY
           unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
           unzip -l "$APK" | grep 'lib/arm64-v8a/libsherpa-onnx-jni.so'
-          for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx tokens.txt SHA256SUMS.txt MODEL-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/seda/$F"; done
+          for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx command-encoder.int8.onnx command-decoder.onnx command-joiner.int8.onnx rnnlm.int8.onnx tokens.txt SHA256SUMS.txt MODEL-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/seda/$F"; done
           if unzip -l "$APK" | grep -E 'libvosk.so|libmehirwhisper.so|assets/voice/whisper|assets/voice/vosk'; then echo "Retired voice engine leaked into APK"; exit 1; fi
           for F in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin MODEL-LICENSE.txt ENGINE-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/neural/$F"; done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -235,6 +238,6 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/MehirAI-0.9.2-ultron-wake-preview.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/MehirAI-0.9.2-ultron-wake-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.2 · OpenUltron Android Preview" --notes "Pinned OpenUltron source integration, actual upstream Python agent and tool executor, native local model and Android command adapter. Build, contract tests, actual Q6 Linux CPU tool-call tests and APK source inclusion checks passed. Replaced homemade wake templates and Vosk/Whisper with pinned full Turkish Seda v0.2 and native sherpa-onnx keyword/ASR decoders. Four-speaker synthetic wake and nine negative test gate. Real phone microphone and performance tests remain pending." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.9.2-ultron-wake-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.2 · OpenUltron Android Preview" --notes "Pinned OpenUltron source integration, actual upstream Python agent and tool executor, native local model and Android command adapter. Build, contract tests, actual Q6 Linux CPU tool-call tests and APK source inclusion checks passed. Replaced homemade wake templates and Vosk/Whisper with pinned full Turkish Seda v0.2 and native sherpa-onnx keyword/ASR decoders. Four-speaker synthetic wake, twelve negative and three synthetic command-word tests passed; c8 standby and c32 plus upstream RNN LM use the same pretrained transducer in different modes. Real phone microphone and performance tests remain pending." --prerelease
           fi
 

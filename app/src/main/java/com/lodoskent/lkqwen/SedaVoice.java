@@ -6,7 +6,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 /** Direct Sherpa-ONNX native API adapter. Same pretrained Turkish transducer
- * for keyword-only standby and command recognition. Only one native decoder
+ * for keyword-only standby (c8) and command recognition (c32 + upstream LM). Only one native decoder
  * is instantiated at a time. No wake enrollment or general STT in standby. */
 final class SedaVoice implements AutoCloseable {
     static final int RATE=16000;
@@ -16,11 +16,12 @@ final class SedaVoice implements AutoCloseable {
     private OnlineRecognizer asr;
     private String phrase;
     SedaVoice(Context c)throws Exception{dir=VoiceAssets.seda(c);}
-    private OnlineModelConfig model(){
+    private OnlineModelConfig model(boolean command){
+        String prefix=command?"command-":"";
         OnlineTransducerModelConfig t=new OnlineTransducerModelConfig();
-        t.setEncoder(new File(dir,"encoder.int8.onnx").getAbsolutePath());
-        t.setDecoder(new File(dir,"decoder.onnx").getAbsolutePath());
-        t.setJoiner(new File(dir,"joiner.int8.onnx").getAbsolutePath());
+        t.setEncoder(new File(dir,prefix+"encoder.int8.onnx").getAbsolutePath());
+        t.setDecoder(new File(dir,prefix+"decoder.onnx").getAbsolutePath());
+        t.setJoiner(new File(dir,prefix+"joiner.int8.onnx").getAbsolutePath());
         OnlineModelConfig cfg=new OnlineModelConfig();cfg.setTransducer(t);
         cfg.setTokens(new File(dir,"tokens.txt").getAbsolutePath());
         cfg.setModelType("zipformer2");cfg.setNumThreads(2);cfg.setProvider("cpu");return cfg;
@@ -31,8 +32,8 @@ final class SedaVoice implements AutoCloseable {
         File file=new File(dir,"active-keywords.txt");
         try(OutputStream out=new FileOutputStream(file)){out.write(content.getBytes(StandardCharsets.UTF_8));}
         KeywordSpotterConfig cfg=new KeywordSpotterConfig();
-        cfg.setModelConfig(model());cfg.setKeywordsFile(file.getAbsolutePath());
-        // Exactly the native settings passed by the four-speaker / nine-negative CI test.
+        cfg.setModelConfig(model(false));cfg.setKeywordsFile(file.getAbsolutePath());
+        // Exactly the native settings passed by the four-speaker / twelve-negative CI test.
         cfg.setMaxActivePaths(8);cfg.setKeywordsScore(1.5f);cfg.setKeywordsThreshold(.25f);cfg.setNumTrailingBlanks(1);
         kws=new KeywordSpotter(null,cfg);
         wakeStream=kws.createStream("");phrase=value;
@@ -52,7 +53,9 @@ final class SedaVoice implements AutoCloseable {
     void listen(){
         if(asr!=null)return;
         close();OnlineRecognizerConfig cfg=new OnlineRecognizerConfig();
-        cfg.setModelConfig(model());cfg.setDecodingMethod("modified_beam_search");
+        cfg.setModelConfig(model(true));
+        OnlineLMConfig lm=new OnlineLMConfig();lm.setModel(new File(dir,"rnnlm.int8.onnx").getAbsolutePath());lm.setScale(.3f);cfg.setLmConfig(lm);
+        cfg.setDecodingMethod("modified_beam_search");
         cfg.setMaxActivePaths(8);cfg.setEnableEndpoint(false);
         asr=new OnlineRecognizer(null,cfg);
     }

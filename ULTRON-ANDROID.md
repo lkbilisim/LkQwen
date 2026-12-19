@@ -53,15 +53,21 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
 
 - Gerçek hazır Türkçe Seda v0.2 c8 transducer (atasoglu, sabit revizyon
   032365c4fbe10411e3ae367b5f2e8eabb0711a82), CC BY-SA 4.0, değişiklik yok.
-- Sherpa-ONNX 2.0.4 yerel anahtar kelime API ve konuşma tanıma API, aynı
-  akustik model dosyaları; iki decoder eşzamanlı yüklenmez.
+- Sherpa-ONNX 2.0.4 yerel anahtar kelime API ve konuşma tanıma API. Aynı
+  upstream transducer modelinin c8 (hızlı uyanma) ve c32 (komut) ONNX
+  dışa aktarımları ile upstream RNN dil modeli (0.3 ölçek) kullanılır;
+  iki ses decoder eşzamanlı yüklenmez. İki model dışa aktarımı APK
+  boyutunu büyütür; ayrı bir Vosk/Whisper motoru çalışmaz.
 - Beklemede yalnızca native KWS; genel metne çevirme çalışmaz. Herhangi bir
   ses kaydı yazılmaz. Ayarlanabilir uyandırma ifadesi, modelin gerçek
   BPE sözcüklerine dönüştürülür. Eski üç ses örneği gereksinimi kaldırıldı.
 - Hazır olunca kullanıcıya sesli geri bildirim, asistan konuşurken bekleme
   motoru sıfırlanır; asistan kendi sesinden uyandırılmaz.
 - İlk fizibilite testinde tam model 4/4 sentetik "Hey Mehir" örneği,
-  0/9 yanlış uyandırma; küçük model 3/4. Tam model tercih edildi.
+  0/9 yanlış uyandırma; küçük model 3/4. Tam model tercih edildi. Sonraki
+  testte negatif küme 12 ifadeye çıktı, 0 yanlış uyanma. c8 komut tanıma
+  2/3, c32 + RNN LM 3/3 sentetik komutun gerekli sözcüklerini tanıdı.
+  Bu yüzden uyanmada c8, komutlarda c32 seçildi.
 - Derleme, aynı sabit model ve kesin KWS ayarlarıyla gerçek sinir ağı
   testini, Android BPE kodlama eşitliği, yerel model ve imza doğrulamasını
   zorunlu kılar. Sintetik örnekler fiziksel cihaz performansını kanıtlamaz.

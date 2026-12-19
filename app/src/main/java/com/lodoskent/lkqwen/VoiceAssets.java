@@ -9,7 +9,7 @@ import java.util.*;
 /** Verified, unmodified, pinned Turkish model assets, unpacked only once. */
 final class VoiceAssets {
     static final String REVISION="032365c4fbe10411e3ae367b5f2e8eabb0711a82";
-    static final String[] FILES={"encoder.int8.onnx","decoder.onnx","joiner.int8.onnx","tokens.txt"};
+    static final String[] FILES={"encoder.int8.onnx","decoder.onnx","joiner.int8.onnx","command-encoder.int8.onnx","command-decoder.onnx","command-joiner.int8.onnx","rnnlm.int8.onnx","tokens.txt"};
     private static boolean checked;
     static synchronized File seda(Context c)throws Exception{
         File dir=new File(c.getFilesDir(),"voice-seda-"+REVISION.substring(0,12));
