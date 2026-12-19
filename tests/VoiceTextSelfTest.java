@@ -12,6 +12,17 @@ public final class VoiceTextSelfTest {
         check(VoiceText.afterWake("hey şehir alarm kur","hey mehir")==null,"unverified wake cannot execute");
         check(!VoiceText.maybeWake("sabah yediye alarm kur","hey mehir"),"ambient command without wake");
         check(!VoiceText.usable(""),"no blank command");
+        check("İsmailara.".equals(VoiceText.afterWake("Heymehir. İsmailara.","hey mehir")),"screenshot regression");
+        check("".equals(VoiceText.afterWake("Heymehir!","hey mehir")),"joined wake only");
+        check("alarm kur".equals(VoiceText.afterWake("hey meh ir alarm kur","hey mehir")),"split wake");
+        check(VoiceText.afterWake("Heymehirli","hey mehir")==null,"no partial wake");
+        check(VoiceText.afterWake("Bugün Heymehir","hey mehir")==null,"joined in middle does not wake");
+        check(!VoiceText.usable("(Gerilim müziği)")&&!VoiceText.usable("Gerilim müziği")&&!VoiceText.usable("[MUSIC]"),"noise labels");
+        check("Merhaba".equals(VoiceText.cleanTranscript("(Gerilim müziği) Merhaba")),"clean speech with annotation");
+        check("hey mehir ismail ara".equals(VoiceText.chooseTranscript("Heymehir. İsmailara.","hey mehir ismail ara")),"prefer agreeing word boundaries");
+        check("".equals(VoiceText.chooseTranscript("(Gerilim müziği)","alarm kur")),"non-speech conflict not a command");
+        check("İsmail".equals(VoiceText.joinedCallTarget("İsmailara.")),"joined call target");
+        check(VoiceText.joinedCallTarget("Ankara")==null&&VoiceText.joinedCallTarget("İsmail ara")==null,"do not recover normal text");
         System.out.println("VoiceText: all checks passed");
     }
 }

@@ -92,6 +92,29 @@ final class PhoneTools {
         if(thenCall)call(name,number,result);else result.accept("Eşim kısayolu kaydedildi: "+name+".");
         return true;
     }
+    // A fused transcription can be a name plus "ara", or an unrelated word.
+    // Only an existing contact permits this recovery, and user review is mandatory.
+    boolean confirmJoinedCall(String raw,Consumer<String> result){
+        String wanted=baseName(raw);
+        boolean found=spouse(wanted)&&hasSpouse();
+        if(!found&&activity.checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED){
+            try(Cursor c=activity.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,ContactsContract.CommonDataKinds.Phone.NUMBER},null,null,null)){
+                if(c!=null)while(c.moveToNext()){
+                    String name=c.getString(0);
+                    if(name==null||safeNumber(c.getString(1)).isEmpty())continue;
+                    String n=norm(name);
+                    if(n.equals(wanted)||n.startsWith(wanted+" ")||n.endsWith(" "+wanted)){found=true;break;}
+                }
+            }catch(RuntimeException ignored){}
+        }
+        if(!found)return false;
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Sesli arama")
+            .setMessage("Birleşik söylenişi '"+raw+" ara' olarak mı anlamalıyım?")
+            .setPositiveButton("Ara",(d,w)->lookupContact(raw,result))
+            .setNegativeButton("Vazgeç",(d,w)->result.accept("Arama iptal edildi.")).create();
+        dialog.setOnCancelListener(d->result.accept("Arama iptal edildi."));dialog.show();return true;
+    }
     private void lookupContact(String raw,Consumer<String> result){
         String needle=baseName(raw);
         if(needle.isEmpty()){result.accept("Kimi aramamı istersin?");return;}

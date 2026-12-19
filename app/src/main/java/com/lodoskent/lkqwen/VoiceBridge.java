@@ -17,14 +17,16 @@ final class VoiceBridge {
     static volatile boolean busy=false;
     private static Runnable interrupt;
     private static volatile boolean attached;
+    private static volatile String latestStatus="";
+    static String latestStatus(){return latestStatus;}
     static boolean attached(){return attached;}
     static void interrupt(){UI.post(()->{if(interrupt!=null)interrupt.run();});}
     static void attach(BiConsumer<String,Boolean> command,Consumer<String> state,Runnable stop){
-        result=command;status=state;interrupt=stop;attached=true;
+        result=command;status=state;interrupt=stop;attached=true;state.accept(latestStatus);
         if(pending!=null){String text=pending;long elapsed=SystemClock.elapsedRealtime()-pendingAt;pending=null;if(elapsed<120000)command.accept(text,pendingWake);}
     }
     static void detach(){result=null;status=null;interrupt=null;attached=false;}
-    static void status(String text){UI.post(()->{if(status!=null)status.accept(text);});}
+    static void status(String text){latestStatus=text;UI.post(()->{if(status!=null)status.accept(latestStatus);});}
     static boolean offer(String text,boolean wakeCommand){ // called only on main thread
         if(result==null){pending=text;pendingWake=wakeCommand;pendingAt=SystemClock.elapsedRealtime();return false;}
         result.accept(text,wakeCommand);return true;

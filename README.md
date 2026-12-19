@@ -1,3 +1,11 @@
+# Mehir AI Mobil 0.7.1 — uyandırma ve ses tanıma düzeltmesi
+
+- `Heymehir`, `Hey Mehir`, `hey meh ir` gibi eşdeğer tanımalar kabul edilir. Özel uyandırma sözcüğünü Vosk tanımazsa kısa konuşma yerel Whisper ile doğrulanır; doğrulanmamış ortam konuşması komut değildir. Sesli sohbet içinde de uyandırma ifadesi sohbet modeline gönderilmez.
+- `(Gerilim müziği)`, `[Music]` gibi ses etiketleri temizlenir; yalnız ortam sesi algılanırsa model yanıtı üretilmez. İki motor aynı harfleri farklı boşluklarla tanırsa ayrık sözcükler tercih edilir. Birleşik arama hedefi yalnız rehberde eşleşme varsa kullanıcı incelemesine sunulur.
+- Sohbet ekranında uyandırma ve gerçek dinleme durumu modelden ayrı görünür. Uyandırmayı ilk kez veya servis durmuşsa bu satırdan etkinleştir. Mobil cihazda tanıma kalitesi ve gecikme fiziksel test gerektirir. Arka plan doğrulaması ek CPU ve pil kullanabilir.
+
+---
+
 # Mehir AI Mobil 0.7.0 — doğal yerel sesli sohbet
 
 LKQwen teknik GitHub projesidir; LodosKentHost / MAA projesinden bağımsız kalır.

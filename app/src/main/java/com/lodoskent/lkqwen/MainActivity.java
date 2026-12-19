@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     private File model;
     private static final String MODEL_NAME = "official";
     private volatile String installedModelName;
-    private TextView status, modelTitle, modelSubtitle, notesBody, brandTitle, nameCaption;
+    private TextView status, modelTitle, modelSubtitle, notesBody, brandTitle, nameCaption, voiceState;
     private String assistantName;
     private static final int VOICE_WAKE_PERMISSION=49,VOICE_MANUAL_PERMISSION=50,SETUP_PERMISSION=51;
     private boolean setupShown;
@@ -178,6 +178,10 @@ public class MainActivity extends Activity {
         modelProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Skin.CYAN));
         LinearLayout.LayoutParams progressParams=lp(-1,4);progressParams.topMargin=dp(10);modelPanel.addView(modelProgress,progressParams);modelProgress.setVisibility(View.GONE);
         chat.addView(modelPanel,lp(-1,-2));gap(chat,6);
+        voiceState=label("",12,Skin.MUTED,true);pad(voiceState,10,8,10,8);
+        voiceState.setBackground(Skin.ripple(this,Skin.shape(this,0xff102235,10,Skin.LINE),10));
+        voiceState.setOnClickListener(v->toggleWake());voiceState.setFocusable(true);chat.addView(voiceState,lp(-1,-2));gap(chat,3);
+        updateVoiceState(VoiceBridge.latestStatus());
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
         FrameLayout viewport=new FrameLayout(this);
         welcome=buildWelcome();FrameLayout.LayoutParams welcomeLp=new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER);
@@ -346,6 +350,13 @@ public class MainActivity extends Activity {
         }).show();
     }
     private boolean hasPermission(String permission){return checkSelfPermission(permission)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
+    private void updateVoiceState(String state){
+        if(voiceState==null)return;
+        boolean wake=VoiceService.wakeRunning, running=VoiceService.running;
+        String title=wake?"Uyandırma açık · "+wakePhrase():"Uyandırma kapalı · Etkinleştirmek için dokun";
+        voiceState.setText(title+((running||state.startsWith("Yerel ses motoru açılamadı")||state.startsWith("Android mikrofon"))&&!state.isEmpty()?"\n"+state:""));
+        voiceState.setTextColor(wake||VoiceService.dialogueRunning?Skin.CYAN:Skin.MUTED);
+    }
     private void startVoice(boolean wake){
         if(busy)return;
         if(!getPreferences(0).getBoolean("neural_terms_seen",false)){voiceLicense(()->startVoice(wake));return;}
@@ -354,14 +365,14 @@ public class MainActivity extends Activity {
         }
         try{
             if(wake)getPreferences(0).edit().putBoolean("wake_enabled",true).apply();
-            showPage(0);status.setText(wake?"Uyandırma motoru açılıyor...":"Yerel ses motoru hazırlanıyor...");
+            showPage(0);voiceState.setText(wake?"Uyandırma motoru açılıyor...":"Yerel ses motoru hazırlanıyor...");
             VoiceService.request(this,wake?VoiceService.START:VoiceService.MANUAL);
-        }catch(RuntimeException ex){getPreferences(0).edit().putBoolean("wake_enabled",false).apply();status.setText("Android mikrofon hizmetini başlatamadı.");}
+        }catch(RuntimeException ex){getPreferences(0).edit().putBoolean("wake_enabled",false).apply();updateVoiceState("Android mikrofon hizmetini başlatamadı.");}
     }
     private String wakePhrase(){return getPreferences(0).getString("wake_phrase","hey "+assistantName.toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).split(" ")[0]);}
     private void toggleWake(){
         if(VoiceService.wakeRunning){
-            getPreferences(0).edit().putBoolean("wake_enabled",false).apply();VoiceService.request(this,VoiceService.STOP);status.setText("Sesle uyandırma kapatıldı.");Toast.makeText(this,"Sesle uyandırma kapatıldı.",Toast.LENGTH_SHORT).show();return;
+            getPreferences(0).edit().putBoolean("wake_enabled",false).apply();VoiceService.request(this,VoiceService.STOP);voiceState.setText("Uyandırma kapatılıyor...");Toast.makeText(this,"Sesle uyandırma kapatıldı.",Toast.LENGTH_SHORT).show();return;
         }
         new AlertDialog.Builder(this).setTitle("Sesle uyandırma")
             .setMessage("Arka planda mikrofon açık kalır. Ortam sesi kaydedilmez veya internete gönderilmez. '"
@@ -371,19 +382,29 @@ public class MainActivity extends Activity {
     private void editWakePhrase(){
         EditText t=new EditText(this);t.setSingleLine(true);t.setText(wakePhrase());
         t.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(48)});
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("Uyandırma kelimesi").setMessage("Öneri: Hey + asistanın adı. Yeni özel isimlerin tanınması Türkçe Vosk sözlüğüne bağlıdır.")
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Uyandırma kelimesi").setMessage("Öneri: Hey + asistanın adı. Özel isimleri yerel ses tanıma motorlarıyla doğrular. Kısa ve belirgin ifadeler daha güvenilir çalışır.")
             .setView(t).setNegativeButton("Vazgeç",null).setPositiveButton("Kaydet",null).create();d.show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String phrase=t.getText().toString().trim().replaceAll("\\s+"," ");
             if(phrase.length()<3||!phrase.matches("[\\p{L}\\p{N} ]{3,48}")){t.setError("En az 3 karakterli bir kelime veya kısa ifade yaz.");return;}
-            getPreferences(0).edit().putString("wake_phrase",phrase).putBoolean("wake_custom",true).apply();d.dismiss();rebuildSettings();Toast.makeText(this,"Uyandırma: "+phrase,Toast.LENGTH_SHORT).show();
+            getPreferences(0).edit().putString("wake_phrase",phrase).putBoolean("wake_custom",true).apply();d.dismiss();rebuildSettings();updateVoiceState(VoiceBridge.latestStatus());Toast.makeText(this,"Uyandırma: "+phrase,Toast.LENGTH_SHORT).show();
         });
     }
     private void receiveVoice(String text,boolean wakeCommand){
         if(!closed&&!busy&&!hasWindowFocus()){prompt.postDelayed(()->{if(!closed&&!busy&&hasWindowFocus())receiveVoice(text,wakeCommand);else if(!closed)status.setText("Önce ekrandaki seçimi tamamla; sonra tekrar konuş.");},500);return;}
         if(closed||busy){if(!closed)status.setText("Bir işlem sürüyor; sesli komutu tekrar söyle.");return;}
-        showPage(0);prompt.setText(text);prompt.setSelection(prompt.length());
-        if(wakeCommand||getPreferences(0).getBoolean("voice_auto",true))sendMessage();
+        String command=VoiceText.cleanTranscript(text);
+        if(command.isEmpty())return;
+        String addressed=VoiceText.afterWake(command,wakePhrase());
+        if(addressed!=null)command=VoiceText.cleanTranscript(addressed);
+        if(command.isEmpty()){assistant.speak("Efendim, seni dinliyorum.");return;}
+        final String recognized=command;
+        showPage(0);prompt.setText(recognized);prompt.setSelection(prompt.length());
+        if(wakeCommand||getPreferences(0).getBoolean("voice_auto",true)){
+            String target=VoiceText.joinedCallTarget(recognized);
+            if(target!=null&&phone.confirmJoinedCall(target,result->finishTask(recognized,result))){prompt.setText("");return;}
+            sendMessage();
+        }
     }
     private void setupPermissions(){
         java.util.ArrayList<String> perms=new java.util.ArrayList<>(),labels=new java.util.ArrayList<>();
@@ -500,7 +521,7 @@ public class MainActivity extends Activity {
             if(value.isEmpty()||!value.matches("[\\p{L}\\p{N} ._-]{1,32}")){name.setError("1–32 karakterli isim yaz; harf, rakam, boşluk, nokta veya tire kullanılabilir.");return;}
             assistantName=value;android.content.SharedPreferences.Editor edit=getPreferences(0).edit().putString("assistant_name",value);
             if(!getPreferences(0).getBoolean("wake_custom",false))edit.putString("wake_phrase","hey "+value.toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).split(" ")[0]);edit.apply();
-            brandTitle.setText(value);modelTitle.setText(value+" · Yerel model");historyRevision++;render("");dialog.dismiss();rebuildSettings();
+            brandTitle.setText(value);modelTitle.setText(value+" · Yerel model");historyRevision++;render("");dialog.dismiss();rebuildSettings();updateVoiceState(VoiceBridge.latestStatus());
             Toast.makeText(this,"Asistanın yeni adı: "+value,Toast.LENGTH_SHORT).show();
         });
     }
@@ -579,7 +600,7 @@ public class MainActivity extends Activity {
         modelTitle.setText(assistantName+" · Yerel model");
         modelSubtitle.setText(standard?"Yerel yapay zekâ · 1,57 GB":"İçe aktarılan model");
         status.setText(ready?"Model hazır":"Model yok · yedeğin varsa model seç");
-        download.setText(ready?"Yenile":"Modeli indir");
+        download.setText(ready?"Yenile":"Modeli indir");updateVoiceState(VoiceBridge.latestStatus());
     }
     private void ui(Runnable r) { runOnUiThread(()->{ if(!closed) r.run(); }); }
     private void begin(String text,Runnable action) {
@@ -958,7 +979,7 @@ public class MainActivity extends Activity {
     private String tail(File f){try(RandomAccessFile r=new RandomAccessFile(f,"r")){int n=(int)Math.min(r.length(),700);byte[] b=new byte[n];r.seek(r.length()-n);r.readFully(b);return new String(b,StandardCharsets.UTF_8);}catch(Exception e){return "";}}
     private synchronized void stopEngine(){Process p=engine;engine=null;if(p!=null)p.destroyForcibly();}
     private void cancel(){canceled=true;if(assistant!=null)assistant.stopSpeech();if(gmail!=null)gmail.cancel();HttpURLConnection c=active;if(c!=null)c.disconnect();stopEngine();}
-    @Override protected void onResume(){super.onResume();VoiceBridge.attach(this::receiveVoice,text->{if(!busy)status.setText(text);},()->{if(busy)cancel();if(assistant!=null)assistant.stopSpeech();});MehirNotificationListener.refresh();
+    @Override protected void onResume(){super.onResume();VoiceBridge.attach(this::receiveVoice,this::updateVoiceState,()->{if(busy)cancel();if(assistant!=null)assistant.stopSpeech();});MehirNotificationListener.refresh();
         if(!busy&&!setupShown&&!getPreferences(0).getBoolean("setup6_seen",false)){setupShown=true;getPreferences(0).edit().putBoolean("setup6_seen",true).apply();new AlertDialog.Builder(this).setTitle(assistantName+" · İlk kurulum").setMessage("Mikrofon, rehber ve diğer telefon erişimlerini isteğine göre tek seferde yapılandır. Uyandırma motorunu istersen ayrıca aç.").setNegativeButton("Daha sonra",null).setPositiveButton("Ayarla",(d,w)->setupPermissions()).show();}
         else if(!busy&&!getPreferences(0).getBoolean("neural_terms_seen",false)&&!setupShown){setupShown=true;voiceLicense(null);}}
     @Override protected void onPause(){VoiceBridge.detach();super.onPause();}
