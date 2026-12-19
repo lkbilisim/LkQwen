@@ -25,24 +25,28 @@ final class ModelVault {
         if(Build.VERSION.SDK_INT<29)return null;
         // Model backup can have been renamed by the owner. Older directories are read-only compatibility paths.
         for(String dir:new String[]{DIRECTORY,LEGACY_DIRECTORY,Environment.DIRECTORY_DOWNLOADS+"/"}){
-            for(String file:new String[]{FILE_NAME,"mehirai.gguf","mehirai","MehirAI",LEGACY_FILE}){
-                try(Cursor c=resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    new String[]{MediaStore.MediaColumns._ID,MediaStore.MediaColumns.SIZE},
-                    MediaStore.MediaColumns.DISPLAY_NAME+"=? AND "+MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.IS_PENDING+"=0",
-                    new String[]{file,dir},MediaStore.MediaColumns.DATE_MODIFIED+" DESC")){
-                    if(c!=null&&c.moveToFirst()&&c.getLong(1)>1024L*1024*1024)return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,c.getLong(0));
-                }catch(RuntimeException ignored){}
-            }
-        }return null;
+            try(Cursor c=resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.MediaColumns._ID,MediaStore.MediaColumns.SIZE},
+                MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.IS_PENDING+"=0 AND ("+
+                MediaStore.MediaColumns.DISPLAY_NAME+" IN (?,?,?,?,?) OR "+MediaStore.MediaColumns.DISPLAY_NAME+" LIKE ?)",
+                new String[]{dir,FILE_NAME,"mehirai.gguf","mehirai","MehirAI",LEGACY_FILE,"MehirAI (%.gguf"},
+                MediaStore.MediaColumns.DATE_MODIFIED+" DESC")){
+                while(c!=null&&c.moveToNext())if(c.getLong(1)>1024L*1024*1024)
+                    return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,c.getLong(0));
+            }catch(RuntimeException ignored){}
+        }
+
+        return null;
     }
     Uri archive(File model,Check check,LongConsumer progress)throws IOException{
         if(Build.VERSION.SDK_INT<29)throw new IOException("Android 9 ve öncesinde model yedeği için dosya seçiciyi kullan.");
         Uri existing=find();
         if(existing!=null){
             try(Cursor c=resolver.query(existing,new String[]{MediaStore.MediaColumns.SIZE},null,null,null)){
-                if(c!=null&&c.moveToFirst()&&c.getLong(0)==model.length())return existing;
-            }catch(RuntimeException ignored){}
+                if(c!=null&&c.moveToFirst()&&c.getLong(0)==model.length()&&verified(existing,check))return existing;
+            }catch(java.io.FileNotFoundException|RuntimeException ignored){}
         }
+        check.run();
         ContentValues values=new ContentValues();values.put(MediaStore.MediaColumns.DISPLAY_NAME,FILE_NAME);
         values.put(MediaStore.MediaColumns.MIME_TYPE,"application/octet-stream");
         values.put(MediaStore.MediaColumns.RELATIVE_PATH,DIRECTORY);values.put(MediaStore.MediaColumns.IS_PENDING,1);
@@ -55,6 +59,16 @@ final class ModelVault {
             if(resolver.update(uri,completed,null,null)!=1)throw new IOException("Model yedeği tamamlanamadı.");
             success=true;return uri;
         }finally{if(!success)try{resolver.delete(uri,null,null);}catch(RuntimeException ignored){}}
+    }
+    private boolean verified(Uri uri,Check check)throws IOException{
+        try(InputStream in=resolver.openInputStream(uri)){
+            if(in==null)return false;
+            java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+            byte[] b=new byte[1024*1024];int n;
+            while((n=in.read(b))!=-1){check.run();digest.update(b,0,n);}
+            StringBuilder hash=new StringBuilder();for(byte x:digest.digest())hash.append(String.format(java.util.Locale.ROOT,"%02x",x&255));
+            return MainActivity.SHA.equals(hash.toString());
+        }catch(java.security.NoSuchAlgorithmException impossible){throw new IOException(impossible);}
     }
     void copy(File model,Uri uri,Check check,LongConsumer progress)throws IOException{
         long total=0,last=0;

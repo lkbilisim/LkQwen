@@ -79,7 +79,7 @@ final class SpeechOutput {
         work.execute(()->{
             try{
                 if(!valid(id))return;
-                if(!neuralAllowed()){androidFallback(clean,id);return;}
+                if(!neuralAllowed()||failed){androidFallback(clean,id);return;}
                 try{
                     load();
                     // Work sentence-by-sentence: the first sentence can be played before later sentences are generated.
@@ -108,11 +108,11 @@ final class SpeechOutput {
         try{
             if(current.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException("Audio output unavailable");
             if(!valid(id))return;track=current;playing=true;current.play();
-            int offset=0;
+            int offset=0;long lastWrite=SystemClock.elapsedRealtime();
             while(offset<pcm.length&&valid(id)){
                 int n=current.write(pcm,offset,Math.min(2048,pcm.length-offset),AudioTrack.WRITE_NON_BLOCKING);
                 if(n<0){if(!valid(id))break;throw new IllegalStateException("Audio playback failed");}
-                if(n==0){Thread.sleep(10);continue;}offset+=n;
+                if(n==0){if(SystemClock.elapsedRealtime()-lastWrite>5000)throw new IllegalStateException("Audio output stalled");Thread.sleep(10);continue;}offset+=n;lastWrite=SystemClock.elapsedRealtime();
             }
             long deadline=SystemClock.elapsedRealtime()+Math.min(120000,2000+1000L*pcm.length/rate);
             while(valid(id)&&Integer.toUnsignedLong(current.getPlaybackHeadPosition())<offset&&SystemClock.elapsedRealtime()<deadline)Thread.sleep(25);
@@ -128,7 +128,8 @@ final class SpeechOutput {
             CountDownLatch init=new CountDownLatch(1);
             ui.post(()->{
                 if(!valid(id)){init.countDown();return;}
-                if(fallback!=null){init.countDown();return;}
+                if(fallback!=null&&fallbackReady){init.countDown();return;}
+                if(fallback!=null){try{fallback.shutdown();}catch(Exception ignored){}fallback=null;}
                 fallback=new TextToSpeech(context,code->{fallbackReady=code==TextToSpeech.SUCCESS;init.countDown();});
             });
             if(!init.await(8,TimeUnit.SECONDS)||!fallbackReady||!valid(id)){VoiceBridge.status("Çevrimdışı Türkçe ses bulunamadı.");return;}
@@ -140,7 +141,7 @@ final class SpeechOutput {
                     TextToSpeech t=fallback;if(t==null){done.countDown();return;}
                     Voice best=null;Set<Voice> voices=t.getVoices();
                     if(voices!=null)for(Voice v:voices)if(!v.isNetworkConnectionRequired()&&"tr".equals(v.getLocale().getLanguage())&&(best==null||v.getQuality()>best.getQuality()))best=v;
-                    if(best==null||t.setVoice(best)!=TextToSpeech.SUCCESS){VoiceBridge.status("Cihazda çevrimdışı Türkçe ses yok.");done.countDown();return;}
+                    if(best==null||t.setVoice(best)!=TextToSpeech.SUCCESS){VoiceBridge.status("Cihazda çevrimdışı Türkçe ses yok.");if(serial.get()==id)active=false;done.countDown();return;}
                     t.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                         public void onStart(String tag){if(valid(id))playing=true;}
                         public void onDone(String tag){done.countDown();}

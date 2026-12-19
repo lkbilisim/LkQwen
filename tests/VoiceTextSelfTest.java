@@ -23,6 +23,7 @@ public final class VoiceTextSelfTest {
         check("".equals(VoiceText.chooseTranscript("(Gerilim müziği)","alarm kur")),"non-speech conflict not a command");
         check("İsmail".equals(VoiceText.joinedCallTarget("İsmailara.")),"joined call target");
         check(VoiceText.joinedCallTarget("Ankara")==null&&VoiceText.joinedCallTarget("İsmail ara")==null,"do not recover normal text");
+        check(!VoiceText.usable("Gürültü")&&!VoiceText.usable("Sessizlik")&&!VoiceText.usable("Alkış"),"Standalone acoustic labels");
         System.out.println("VoiceText: all checks passed");
     }
 }

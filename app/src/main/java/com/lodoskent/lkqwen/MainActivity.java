@@ -28,7 +28,7 @@ import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
     private static final String MODEL_URL = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/87e547fc268695ff509f27665c7002e98ed078bc/Qwen3.5-2B-Q6_K.gguf";
-    private static final String SHA = "b808caa9b332f272b3ac26601afe13a72aa678f476ffff1a31be91e120ef8600";
+    static final String SHA = "b808caa9b332f272b3ac26601afe13a72aa678f476ffff1a31be91e120ef8600";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final JSONArray history = new JSONArray();
     private volatile boolean canceled, closed;
@@ -88,9 +88,13 @@ public class MainActivity extends Activity {
         updateVoiceButton();
         showPage(0);render("");idle();
         // Archive an existing official model, or restore a visible public copy without downloading.
-        if(model.isFile()&&MODEL_NAME.equals(installedModelName)&&Build.VERSION.SDK_INT>=29&&vault.find()==null&&!getPreferences(0).getBoolean("model_external_source",false))backupOfficial();
-        else if(!model.isFile()&&vault.find()!=null)restoreModel(vault.find(),true);
+        Uri existingBackup=vault.find();
+        if(model.isFile()&&MODEL_NAME.equals(installedModelName)&&Build.VERSION.SDK_INT>=29&&existingBackup==null&&!getPreferences(0).getBoolean("model_external_source",false))backupOfficial();
+        else if(!model.isFile()&&existingBackup!=null)restoreModel(existingBackup,true);
         else if(!model.isFile())status.setText("Model yok · yedeğin varsa model seç");
+    }
+    private String appVersion(){
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "0.7.2";}
     }
     private int dp(int n){return Skin.dp(this,n);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
@@ -301,7 +305,7 @@ public class MainActivity extends Activity {
         detailRow(v,"gear","Bildirim erişimi","Android'de bir kez bildirim erişimine izin ver",()->openNotificationAccess());
         detailRow(v,"attachment","Posta uygulamalarını seç","Gmail, Outlook ve diğer mevcut posta uygulamaları",()->chooseNotificationApps(true));
         detailRow(v,"apps","Bildirim uygulamalarını seç","Raporlamaya dahil edilecek diğer uygulamalar",()->chooseNotificationApps(false));
-        detailRow(v,"trash","Bildirim hafızasını temizle","Oturumdaki yerel bildirim önizlemelerini sil",()->{NotificationInbox.clear();Toast.makeText(this,"Bildirim hafızası temizlendi.",Toast.LENGTH_SHORT).show();});
+        detailRow(v,"trash","Bildirim hafızasını temizle","Yakalanan geçmişi sil; etkin bildirimler tekrar okunabilir",()->{NotificationInbox.clear();Toast.makeText(this,"Bildirim hafızası temizlendi.",Toast.LENGTH_SHORT).show();});
         detailRow(v,"download","Modeli indir","Yerel yapay zekâ · 1,57 GB",()->{showPage(0);confirmDownload();});
         detailRow(v,"layers","Model seç / geri yükle","Mevcut model dosyanı seç; adı değişmiş olabilir",()->{showPage(0);pickModel();});
         detailRow(v,"download","Kalıcı model yedeği","Modeli uygulama dışındaki paylaşılan depolamaya kaydet",()->backupModel());
@@ -325,7 +329,7 @@ public class MainActivity extends Activity {
         LinearLayout info=column();pad(info,15,15,15,15);info.setBackground(Skin.shape(this,Skin.PANEL,15,Skin.LINE));
         info.addView(label("Yerel motor",15,Skin.WHITE,true),lp(-1,-2));gap(info,8);
         info.addView(label("Yerel yapay zekâ\nTürkçe konuşma tanıma\nDoğal seslendirme · sohbet oturumu\nHarici yapay zekâ API'si yok",13,Skin.MUTED,false),lp(-1,-2));gap(info,10);
-        info.addView(label(assistantName+" · 0.7.0",12,Skin.CYAN,true),lp(-1,-2));v.addView(info,lp(-1,-2));return detailScroll(v);
+        info.addView(label(assistantName+" · "+appVersion(),12,Skin.CYAN,true),lp(-1,-2));v.addView(info,lp(-1,-2));return detailScroll(v);
     }
     private void showPage(int index){
         if(index<0||index>=pages.length)return;
@@ -354,7 +358,7 @@ public class MainActivity extends Activity {
         if(voiceState==null)return;
         boolean wake=VoiceService.wakeRunning, running=VoiceService.running;
         String title=wake?"Uyandırma açık · "+wakePhrase():"Uyandırma kapalı · Etkinleştirmek için dokun";
-        voiceState.setText(title+((running||state.startsWith("Yerel ses motoru açılamadı")||state.startsWith("Android mikrofon"))&&!state.isEmpty()?"\n"+state:""));
+        voiceState.setText(title+((running||state.startsWith("Yerel ses motoru açılamadı")||state.startsWith("Android mikrofon")||state.startsWith("Mikrofon izni"))&&!state.isEmpty()?"\n"+state:""));
         voiceState.setTextColor(wake||VoiceService.dialogueRunning?Skin.CYAN:Skin.MUTED);
     }
     private void startVoice(boolean wake){
@@ -391,8 +395,9 @@ public class MainActivity extends Activity {
         });
     }
     private void receiveVoice(String text,boolean wakeCommand){
-        if(!closed&&!busy&&!hasWindowFocus()){prompt.postDelayed(()->{if(!closed&&!busy&&hasWindowFocus())receiveVoice(text,wakeCommand);else if(!closed)status.setText("Önce ekrandaki seçimi tamamla; sonra tekrar konuş.");},500);return;}
-        if(closed||busy){if(!closed)status.setText("Bir işlem sürüyor; sesli komutu tekrar söyle.");return;}
+        if(!closed&&!busy&&!hasWindowFocus()){prompt.postDelayed(()->{if(!closed&&!busy&&hasWindowFocus())receiveVoice(text,wakeCommand);else if(!closed)updateVoiceState("Önce ekrandaki seçimi tamamla; sonra tekrar konuş.");},500);return;}
+        if(closed||busy){if(!closed)updateVoiceState("Bir işlem sürüyor; sesli komutu tekrar söyle.");return;}
+        android.app.KeyguardManager kg=getSystemService(android.app.KeyguardManager.class);if(kg!=null&&kg.isDeviceLocked()){VoiceBridge.clear();return;}
         String command=VoiceText.cleanTranscript(text);
         if(command.isEmpty())return;
         String addressed=VoiceText.afterWake(command,wakePhrase());
@@ -462,7 +467,7 @@ public class MainActivity extends Activity {
         begin(assistantName+" bildirimleri yerel olarak özetliyor...",()->{
             String display=data.display;
             try{
-                String summary=summarizeGmail(data.context);ensureNotCanceled();
+                String summary=brandAnswer(summarizeGmail(data.context),"");ensureNotCanceled();
                 if(!summary.isEmpty())display=assistantName+" • Bildirim öncelik raporu\n"+summary+"\n\n"+display;
             }catch(Exception ex){if(canceled){ui(()->idle());return;}display+="\nYerel özet üretilemedi; kaynak bildirimler gösteriliyor.";}
             final String result=display;ui(()->{if(canceled){idle();return;}render(result);idle();status.setText("Bildirim raporu hazır · sohbet geçmişine yazılmadı");assistant.speak(result);});
@@ -572,7 +577,7 @@ public class MainActivity extends Activity {
     }
     private void updateVoiceButton(){voice.setText(assistant.speechEnabled()?"Sesli yanıt: açık":"Sesli yanıt: kapalı");}
     private void startMic(){
-        if(VoiceService.dialogueRunning){endVoiceSession();return;}
+        if(VoiceService.dialogueRunning||VoiceService.manualRunning){endVoiceSession();return;}
         if(busy)return;startVoice(false);
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
@@ -580,11 +585,7 @@ public class MainActivity extends Activity {
         if(phone!=null&&phone.onPermissionResult(request,results))return;
         if(device!=null&&device.onPermission(request,results))return;
         if(request==SETUP_PERMISSION){setupSpecialPermissions();return;}
-        if(request==VOICE_WAKE_PERMISSION||request==VOICE_MANUAL_PERMISSION){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startVoice(request==VOICE_WAKE_PERMISSION);else status.setText("Mikrofon izni verilmedi.");return;}
-        if(request==MobileAssistant.MIC_REQUEST){
-            if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startMic();
-            else status.setText("Mikrofon izni verilmedi. Yazılı sohbet kullanılabilir.");
-        }
+        if(request==VOICE_WAKE_PERMISSION||request==VOICE_MANUAL_PERMISSION){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startVoice(request==VOICE_WAKE_PERMISSION);else updateVoiceState("Mikrofon izni verilmedi.");return;}
     }
     private void enabled(View v,boolean value){v.setEnabled(value);v.setAlpha(value?1f:0.42f);}
     private void setBusy(boolean value) {
@@ -592,7 +593,7 @@ public class MainActivity extends Activity {
         busy=value;VoiceBridge.busy=value;send.setVisibility(value?View.GONE:View.VISIBLE);stop.setVisibility(value?View.VISIBLE:View.GONE);
         enabled(download,!value);enabled(importModel,!value);enabled(clear,!value);
         enabled(mic,!value||VoiceService.dialogueRunning);enabled(voice,!value);enabled(doc,!value);
-        if(value)assistant.stopListening();else modelProgress.setVisibility(View.GONE);
+        if(!value)modelProgress.setVisibility(View.GONE);
     }
     private void idle() {
         setBusy(false);boolean ready=model.isFile();
@@ -610,7 +611,7 @@ public class MainActivity extends Activity {
         if(transfer)modelProgress.setIndeterminate(true);
         worker.execute(action);
     }
-    private void fail(Exception e) { android.util.Log.w("MehirAI","Yerel işlem başarısız",e);ui(()->{idle(); if(!canceled) status.setText("İşlem tamamlanamadı. Modeli ve bağlantıyı kontrol et."); else status.setText("İşlem durduruldu.");}); }
+    private void fail(Exception e) { android.util.Log.w("MehirAI","Yerel işlem başarısız: "+e.getClass().getSimpleName());String reason=e.getMessage();ui(()->{idle(); if(!canceled){String message="İşlem tamamlanamadı. Modeli, depolamayı ve bağlantıyı kontrol et.";if(reason!=null&&(reason.startsWith("Model bütünlük")||reason.startsWith("Model için yeterli")||reason.startsWith("Seçilen dosya")||reason.startsWith("Eksik indirme")||reason.startsWith("Model dosyası beklenen")||reason.startsWith("Model kaydedilemedi")))message=reason;status.setText(message);}else status.setText("İşlem durduruldu.");}); }
     private void persist() {
         while(history.length()>100)history.remove(0);
         getPreferences(0).edit().putString("history",history.toString()).apply();historyRevision++;
@@ -701,12 +702,16 @@ public class MainActivity extends Activity {
     }
     private void install(InputStream in,long length,String expected) throws Exception {
         File temp=new File(getFilesDir(),"model.part");
+        if(length>0&&getFilesDir().getUsableSpace()<length+32L*1024*1024)throw new IOException("Model için yeterli boş depolama alanı yok.");
         try {
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
             long total=0,last=0; byte[] b=new byte[1024*1024];
             try(FileOutputStream out=new FileOutputStream(temp)) {
+                byte[] magic=new byte[4];new DataInputStream(in).readFully(magic);
+                if(magic[0]!=71||magic[1]!=71||magic[2]!=85||magic[3]!=70)throw new IOException("Seçilen dosya geçerli bir GGUF modeli değil.");
+                out.write(magic);digest.update(magic);total=4;
                 int n; while((n=in.read(b))!=-1) {
-                    ensureNotCanceled(); out.write(b,0,n); digest.update(b,0,n); total+=n;
+                    ensureNotCanceled(); if(length>0&&total+n>length)throw new IOException("Model dosyası beklenen boyutu aştı.");out.write(b,0,n); digest.update(b,0,n); total+=n;
                     if(total-last>8*1024*1024) {
                         last=total; final long mb=total/1000000;
                         final String t=length>0?mb+" / "+length/1000000+" MB":mb+" MB";
@@ -724,16 +729,11 @@ public class MainActivity extends Activity {
             }
             StringBuilder hex=new StringBuilder();
             for(byte x:digest.digest())hex.append(String.format(java.util.Locale.ROOT,"%02x",x & 255));
-            if(expected!=null && !expected.equals(hex.toString()))throw new IOException("SHA-256 doğrulaması başarısız");
+            if(expected!=null && !expected.equals(hex.toString()))throw new IOException("Model bütünlük kontrolü başarısız.");
             if(!temp.renameTo(model))throw new IOException("Model kaydedilemedi");
             installedModelName=SHA.equals(hex.toString())?MODEL_NAME:"imported";
             getPreferences(0).edit().putString("installedModelNameQ6",installedModelName).apply();
         } finally { if(temp.exists())temp.delete(); }
-    }
-    private boolean gmailReportRequested(String input){
-        String s=input.toLowerCase(java.util.Locale.forLanguageTag("tr-TR"));
-        return (s.contains("gmail")||s.contains("mail")||s.contains("e-posta")||s.contains("e posta"))
-            && (s.contains("rapor")||s.contains("özet")||(s.contains("önemli")&&(s.contains("oku")||s.contains("göster"))));
     }
     private void openGmailSetup(boolean reportAfter,boolean openAfter){
         LinearLayout box=column();pad(box,20,12,20,8);
@@ -810,6 +810,7 @@ public class MainActivity extends Activity {
     private boolean directAction(String input,String command){
         command=command.trim().replaceFirst("(?iu)^(?:lütfen|bana|benim için)\\s+","");
         String norm=DeviceTools.norm(command);
+        if(ActionRouter.isInformational(norm))return false;
         if(norm.matches("(?:merhaba|selam|selamlar|günaydın|iyi akşamlar|iyi geceler)")){finishTask(input,"Merhaba! Seni dinliyorum. Nasıl yardımcı olayım?");return true;}
         if(norm.matches("(?:adın ne|ismin ne|sen kimsin|kendini tanıt|adını söyle|ismini söyle)")){
             finishTask(input,"Ben "+assistantName+". Telefonunda yerel çalışan kişisel asistanınım.");return true;
@@ -827,21 +828,20 @@ public class MainActivity extends Activity {
         return device.handle(command,reply)||phone.handle(command,reply)||assistant.handle(command,reply);
     }
     private String brandAnswer(String text,String input){
-        // The engine is not the assistant identity. Explicit user questions about a model remain factual.
-        if(input.toLowerCase(java.util.Locale.ROOT).contains("qwen"))return text;
+        // The model is an implementation detail, never the visible assistant identity.
         return text.replaceAll("(?iu)\\b(?:LK\\s*Qwen|Qwen(?:3(?:\\.5)?(?:[- ]?2B)?)?)(?:\\s+Q6_K)?\\b",java.util.regex.Matcher.quoteReplacement(assistantName));
     }
     private void sendMessage() {
         String input=prompt.getText().toString().trim();
         if(input.isEmpty()||busy)return;
-        assistant.stopListening();
         if(input.length()>3000){ status.setText("Mesaj çok uzun (en fazla 3000 karakter).");return; }
         String addressed=removeAddress(input);
         boolean task=addressed.toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).startsWith("görev:");
         String direct=task?addressed.substring(addressed.indexOf(':')+1).trim():addressed;
         if(direct.isEmpty()){finishTask(input,"Dinliyorum. Ne yapmamı istersin?");prompt.setText("");return;}
+        if(ActionRouter.isCompound(direct)){prompt.setText("");finishTask(input,"Şimdilik tek seferde bir telefon görevi çalıştırabiliyorum. İlk komutu tek başına söyler misin?");return;}
         if(directAction(input,direct)){prompt.setText("");return;}
-        if(task||ActionRouter.isInstruction(direct)){
+        if(!ActionRouter.isInformational(direct)&&(task||ActionRouter.isInstruction(direct))){
             if(!model.isFile()){status.setText("Bu isteği planlayabilmem için önce yerel modeli seçmelisin. Doğrudan telefon komutları model olmadan da çalışır.");assistant.speak("Bu isteği planlayabilmem için önce yerel modeli seçmelisin.");return;}
             prompt.setText("");planTask(input,direct);return;
         }
@@ -890,7 +890,7 @@ public class MainActivity extends Activity {
                 ui(()->{try{history.put(message("assistant",s));persist();}catch(Exception ignored){} render("");idle();assistant.speak(s);});
             } catch(Exception e) {
                 stopEngine();
-                final String s=brandAnswer(answer.toString(),input);ui(()->{if(!s.isEmpty()){try{history.put(message("assistant",s+" [yarım kaldı]"));persist();}catch(Exception ignored){}}render("");});
+                final String s=brandAnswer(answer.toString(),input);ui(()->{if(!s.isEmpty()&&!canceled){try{history.put(message("assistant",s+" [yarım kaldı]"));persist();}catch(Exception ignored){}}render("");});
                 fail(e);
             } finally { HttpURLConnection c=active;active=null;if(c!=null)c.disconnect(); }
         });
@@ -984,6 +984,7 @@ public class MainActivity extends Activity {
         else if(!busy&&!getPreferences(0).getBoolean("neural_terms_seen",false)&&!setupShown){setupShown=true;voiceLicense(null);}}
     @Override protected void onPause(){VoiceBridge.detach();super.onPause();}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(!busy)showPage(0);}
-    @Override protected void onStop(){super.onStop();if(assistant!=null)assistant.stopListening();if(!busy)stopEngine();}
+    @Override protected void onStop(){super.onStop();if(!busy)stopEngine();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&!busy)stopEngine();}
     @Override protected void onDestroy(){closed=true;VoiceBridge.busy=false;if(assistant!=null)assistant.close();cancel();worker.shutdownNow();super.onDestroy();}
 }

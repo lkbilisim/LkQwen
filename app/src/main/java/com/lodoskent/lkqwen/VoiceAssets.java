@@ -8,9 +8,15 @@ import java.util.zip.*;
 /** Bundled models are extracted once, without network access. */
 final class VoiceAssets {
     static final String WHISPER_SHA="422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
+    private static boolean whisperChecked;
+    private static boolean verified(File file)throws Exception{
+        MessageDigest sha=MessageDigest.getInstance("SHA-256");byte[] b=new byte[262144];
+        try(InputStream in=new FileInputStream(file)){int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new IOException("Durduruldu");sha.update(b,0,n);}}
+        StringBuilder hash=new StringBuilder();for(byte x:sha.digest())hash.append(String.format(java.util.Locale.ROOT,"%02x",x&255));return WHISPER_SHA.equals(hash.toString());
+    }
     static synchronized File whisper(Context c)throws Exception{
         File target=new File(c.getFilesDir(),"voice-whisper-base-q5_1-v1.bin");
-        if(target.isFile()&&target.length()>50000000)return target;
+        if(target.isFile()&&target.length()>50000000){if(whisperChecked||verified(target)){whisperChecked=true;return target;}if(!target.delete())throw new IOException("Bozuk ses modeli yenilenemedi.");}
         File temp=new File(c.getFilesDir(),"voice-whisper.part");MessageDigest sha=MessageDigest.getInstance("SHA-256");
         try{
             try(InputStream in=c.getAssets().open("voice/whisper-base-q5_1.bin");FileOutputStream out=new FileOutputStream(temp)){
@@ -18,7 +24,7 @@ final class VoiceAssets {
             }
             StringBuilder hash=new StringBuilder();for(byte b:sha.digest())hash.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
             if(!WHISPER_SHA.equals(hash.toString())||!temp.renameTo(target))throw new IOException("Whisper model doğrulaması başarısız.");
-            return target;
+            whisperChecked=true;return target;
         }finally{if(temp.exists())temp.delete();}
     }
     static synchronized File vosk(Context c)throws Exception{

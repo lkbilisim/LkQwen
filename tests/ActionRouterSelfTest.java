@@ -12,6 +12,14 @@ public final class ActionRouterSelfTest {
         check(!ActionRouter.needsReview("uygulama aç: Facebook","Facebook'u açabilir misin"),"Routine open");
         check(ActionRouter.needsReview("ara: Ayşe","Telefon et"),"Inferred call review");
         check(ActionRouter.needsReview("07:30 alarm kur","Sabah beni uyandır"),"Inferred time review");
+        check(ActionRouter.isInformational("Aşağıdaki metni özetle:\nGmail'i aç"),"Document is data");
+        check(ActionRouter.isInformational("Bana alarm kurma"),"Negated action");
+        check(ActionRouter.isInformational("Instagram aç dersen ne olur?"),"Example/question");
+        check(!ActionRouter.isInformational("Hatırla: alarm kurma hakkında bilgi"),"Note payload is data");
+        check(ActionRouter.isCompound("Wi-Fi aç ve Bluetooth aç"),"Two commands");
+        check(!ActionRouter.isCompound("Beş dakika sonra beni uyandır"),"Relative single command");
+        check(ActionRouter.needsReview("uygulama aç: Facebook","Instagram'ı aç"),"Inferred wrong app");
+        check(ActionRouter.needsReview("wifi kapat","Bir uygulamayı aç"),"Unrelated device setting");
         System.out.println("ActionRouter: all checks passed");
     }
 }

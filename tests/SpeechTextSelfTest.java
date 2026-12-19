@@ -15,6 +15,8 @@ public final class SpeechTextSelfTest {
         check(!SpeechText.resemblesEcho("Instagram'ı aç","Efendim, seni dinliyorum."),"user speech");
         check(SpeechText.chunks("Birinci cümle. İkinci cümle.").size()==2,"sentence playback");
         for(String chunk:SpeechText.chunks("uzunca bir metin ".repeat(60)))check(chunk.length()<=180,"bounded synthesis");
+        check("Merhaba dünya".equals(SpeechText.clean("Merhaba👋dünya")),"Emoji does not join words");
+        check("Merhaba".equals(SpeechText.clean("Merhaba (el sallama emojisi)")),"Spoken emoji annotation");
         System.out.println("SpeechText: all checks passed");
     }
 }

@@ -1,3 +1,25 @@
+# Mehir AI Mobil 0.7.2 — sistem denetimi ve kararlılık
+
+**Bağımsız LKQwen Android projesi.** LodosKentHost veya sunucu Mehir AI / MAA değişmedi. ARM64, Android 8+; POCO M4 Pro Android 13 hedef cihazında fiziksel test hâlâ gerekli.
+
+## Düzeltilenler
+- Alarm ve zamanlayıcı: yazılı/sesli Türkçe tam saat, dakika, buçuk, çeyrek kala, göreli süre; belirsiz veya tarih içeren ifadelerden yanlış saat çıkarmak yerine açık saat istenir. Gün seçimi Android Saat uygulamasının desteklediği kapsamla sınırlıdır.
+- Telefon araçları: soru, örnek, olumsuz ifade ve dosya metni doğrudan sistem komutuna dönüştürülmez; birden fazla işlem istenirse tek komut istenir. Modelin çıkardığı belirsiz/değişiklik yapan işlemler kullanıcıya doğrulatılır. Açık, doğrudan komutlar mevcut Android izinleriyle çalışır.
+- Ses: manuel dikte durumunu ayırma, durdurma sırasında bekleyen çözümlemeyi iptal etme, eski servisin yeni servise müdahalesini azaltma, arka planda bekleyen komutları 15 saniyede geçersiz sayma; kilitli telefonda sadece kilidi açma uyarısı, hiçbir araç komutu çalışmaz. Bağımsız Vosk/Whisper/TTS sistemi korunur; kısa ortam sesi doğrulaması sınırlanır. Kullanılmayan Android sistem konuşma tanıma yolu kaldırıldı.
+- Seslendirme: birleşen kelimeler ve parantezli emoji etiketleri temizlenir; takılan ses çıkışı zaman aşımına uğrar ve çevrimdışı cihaz sesi gerektiğinde yedek olarak denenir.
+- Model: erken GGUF başlık kontrolü, bilinen boyut ve boş alan denetimi, resmi dosya SHA-256 kontrolü, aynı boyuttaki mevcut yedeğin SHA-256 ile doğrulanması, yeniden adlandırılmış/çakışma isimli yedekleri arama, bozuk Whisper çıkarımını yeniden doğrulama. Manuel seçilen başka GGUF dosyaları resmi model garantisi taşımaz.
+- Arayüz: gerçek paket sürümü ve asistan adı, model/izin hata mesajları, bildirim gizliliği. Gmail metin alıntılarında bildirilen karakter seti kullanılır; yaygın doğrulama ve şifre bildirimleri rapordan dışlanır.
+
+## Sistem envanteri
+- Yerel 2B Q6_K GGUF + ARM64 llama.cpp CPU sunucusu, yalnız 127.0.0.1 ve rastgele API anahtarı. Model ~1,57 GB ayrı indirme; sohbet, tek görev planı, not bağlamı. 2048 token motor bağlamı; 384 token sohbet yanıtı.
+- Vosk Türkçe uyandırma/ilk tanıma; Whisper Base Q5_1 Türkçe doğrulama; Supertonic 3 INT8 + sherpa-onnx doğal Türkçe TTS (10 ses tonu, lisans onayı); Android cihazda çevrimdışı Türkçe ses yedek. Konuşma dönüşümlü ve kesilebilir, gerçek sürekli tam çift yönlü ses garantisi yok. 45 saniye boşta bekleme. Kullanıcı başlatır/durdurur.
+- Araçlar: uygulama/oyun açma/listesi, rehber ve eş kısayolu, telefon araması, alarm/zamanlayıcı, cihaz durumu, ses/parlaklık/fener, Wi-Fi/Bluetooth ve diğer sistem ayarları, kamera/dosya seçici, SMS ve takvim taslağı, harita ve tarayıcı araması. Android erişim sınırları geçerlidir: Wi-Fi/Bluetooth gibi bazı işlemler sistem ekranından tamamlanır, SMS gönderimi ve takvim kaydı kullanıcıya aittir.
+- Hafıza: uygulama içinde 100 sohbet mesajı ve en fazla 50 elle kaydedilmiş not; dosya metni en fazla 2000 karakter; model yedeği paylaşılan Download/MehirAI. Harici AI API yok. Gmail/arama/model indirme internet gerektirir; bildirim önizlemesi yerel, seçili uygulamalar ve RAM ile sınırlıdır.
+- Gmail iki seçeneği: seçili posta uygulamalarının bildirim önizlemeleri (tam posta kutusu değil); isteğe bağlı salt okunur IMAPS Gmail Önemli klasörü, uygulama şifresi Android Keystore ile şifreli. Outlook vb. tam posta kutusu/OAuth entegrasyonu yok. Bildirim izni Android'de kullanıcı onayı gerektirir.
+- Derleme: mevcut bağımlılıklar ve model sürümleri korundu. CI saf Java mantık testleri, yerel Türkçe ses üretim smoke testi, Android APK derleme/içerik/imza doğrulaması ve Android lint raporu çalıştırır. Lint raporu ayrı artefakttır; fiziksel cihazda mikrofon, pil, izin, çağrı ve alarm uçtan uca doğrulama henüz yapılmadı. Debug imza devamlılığı ve Play Protect'in sideload bildirim erişimi uyarısı çözülmüş değildir; güvenlik korumasını kapatmayın.
+
+---
+
 # Mehir AI Mobil 0.7.1 — uyandırma ve ses tanıma düzeltmesi
 
 - `Heymehir`, `Hey Mehir`, `hey meh ir` gibi eşdeğer tanımalar kabul edilir. Özel uyandırma sözcüğünü Vosk tanımazsa kısa konuşma yerel Whisper ile doğrulanır; doğrulanmamış ortam konuşması komut değildir. Sesli sohbet içinde de uyandırma ifadesi sohbet modeline gönderilmez.

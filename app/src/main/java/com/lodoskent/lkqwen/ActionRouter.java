@@ -16,12 +16,30 @@ final class ActionRouter {
         "konum ayarları","rahatsız etme ayarları","pil tasarrufu ayarları","bildirim ayarları","depolama ayarları",
         "kamerayı aç","video çek","dosyaları aç","alarmları göster","gmail önemli mailleri raporla","e-posta bildirimlerini raporla","bildirimleri raporla"));
     private static String norm(String s){return s.toLowerCase(TR).trim().replace('’','\'');}
+    private static final Pattern VERB=Pattern.compile("(?:^|[^\\p{L}])(?:aç(?:ar|abilir|ın)?|kapat(?:ır|abilir|ın)?|ara(?:r|yabilir|yın)?|bağlan(?:ır|abilir)?|bağla|eşleştir|uyandır(?:ır|abilir)?|kur(?:ar|abilir)?|hazırla|başlat|çalıştır|gir|göster|listele|ayarla|etkinleştir|devre dışı bırak|raporla|özetle|sesini yükselt|azalt|kıs|yak|söndür|hatırlat|gönder|telefon et)(?:$|[^\\p{L}])");
+    private static final Pattern INFO=Pattern.compile("(?iu)(?:^|[^\\p{L}])(?:nasıl|neden|niçin|nedir|ne demek|ne işe|hakkında|anlat(?:ır mısın)?|örnek|dediğimde|dersem|diyelim|açma|kapatma|arama|kurma|uyandırma|bağlanma|yakma|söndürme|yapma|gönderme|etme|istemiyorum|yapmasın|açmasın|aramasın)(?:$|[^\\p{L}])");
+    private static boolean structured(String s){return s.matches("(?s)^(?:uygulama aç|oyun aç|uygulama bilgisi|aç|ara|web ara|internette ara|hatırla|not al|haritada ara|yol tarifi|etkinlik ekle|sms yaz|mesaj yaz):\\s*.+");}
+    static boolean isInformational(String input){
+        if(input==null)return true;
+        String s=norm(input);
+        if(s.startsWith("görev:"))s=s.substring(6).trim();
+        if(structured(s))return false; // target or note body is data, not an instruction.
+        if(s.contains("\n")||s.contains("\r")||s.startsWith("aşağıdaki metni")||s.startsWith("şu metni"))return true;
+        if(s.matches(".*(?:\"|“|”|«|»).*")&&s.matches(".*(?:dedi|deyince|dersem|diyince|komut|ifade|cümle|örnek).*"))return true;
+        return INFO.matcher(s).find()||s.matches(".*(?:\\bdeğil\\b|\\bmisal\\b|\\bne olur\\b).*");
+    }
+    /** The current planner is one task, not a best-effort guess at a compound request. */
+    static boolean isCompound(String input){
+        String s=norm(input);if(structured(s))return false;
+        java.util.regex.Matcher m=Pattern.compile("\\s+(?:ve|sonra|ardından|ayrıca|daha sonra|bir de)\\s+|[,;]").matcher(s);
+        while(m.find())if(VERB.matcher(s.substring(0,m.start())).find()&&VERB.matcher(s.substring(m.end())).find())return true;
+        return false;
+    }
     static boolean isInstruction(String input){
         String s=norm(input);
-        if(s.startsWith("görev:"))return true;
-        if(s.contains("nasıl")||s.contains("neden")||s.contains("nedir")||s.contains("ne demek")||
-            s.contains("hakkında")||s.contains("anlat")||s.matches(".*(?:\\bkurma\\b|\\barama\\b|\\baçma\\b|\\bkapatma\\b|\\bbağlanma\\b).*"))return false;
-        return Pattern.compile("(?:^|[^\\p{L}])(?:aç(?:ar|abilir|ın)?|kapat(?:ır|abilir|ın)?|ara(?:r|yabilir|yın)?|bağlan(?:ır|abilir)?|bağla|eşleştir|uyandır(?:ır|abilir)?|kur(?:ar|abilir)?|hazırla|başlat|çalıştır|gir|göster|listele|ayarla|etkinleştir|devre dışı bırak|raporla|özetle|sesini yükselt|azalt|kıs|yak|söndür|hatırlat|gönder|telefon et)(?:$|[^\\p{L}])").matcher(s).find();
+        if(isInformational(s))return false;
+        if(s.startsWith("görev:")||structured(s))return true;
+        return VERB.matcher(s).find();
     }
     static boolean allowed(String command){
         if(command==null||command.length()>550||command.contains("\n")||command.contains("\r")||command.indexOf(0)>=0)return false;
@@ -36,11 +54,16 @@ final class ActionRouter {
     }
     static boolean needsReview(String command,String original){
         String s=norm(command),o=norm(original);
-        // Model-derived calls, alarms, mail access, saving notes and external text need review
-        // when the explicit direct parser could not verify the user's target or meaning.
-        return s.startsWith("ara:")||s.contains("alarm kur")||s.contains("beni uyandır")||
-            (s.equals("gmail önemli mailleri raporla")||s.equals("e-posta bildirimlerini raporla")||s.equals("bildirimleri raporla"))||s.startsWith("hatırla:")||s.startsWith("sms yaz:")||
-            s.startsWith("etkinlik ekle:")||s.startsWith("web ara:")||s.startsWith("haritada ara:")||s.startsWith("yol tarifi:")||
-            !isInstruction(o);
+        // Only a small set of read-only actions and an exact, explicitly named app may bypass review.
+        if(!isInstruction(o))return true;
+        if(s.matches("(?:telefon durumu|saat kaç|wifi durumu|bluetooth durumu|ses seviyesi|notlarım|uygulamalarımı göster|oyunlarımı göster|bluetooth cihazlarını listele)"))return false;
+        if(s.startsWith("uygulama aç:")){
+            String target=s.substring(s.indexOf(':')+1).trim();
+            String plain=o.replaceFirst("^(?:lütfen\\s+)?(?:uygulama aç:\\s*|aç\\s+)","")
+                .replaceFirst("\\s+(?:aç|açar mısın|açabilir misin|başlat|çalıştır|gir)$","")
+                .replaceFirst("'(?:[ıiuü]|y[ıiuü]|[ae]|y[ae])$","").trim();
+            return !target.equals(plain);
+        }
+        return true;
     }
 }

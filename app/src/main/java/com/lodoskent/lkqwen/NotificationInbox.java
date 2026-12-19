@@ -43,7 +43,7 @@ final class NotificationInbox {
         if(title.isEmpty()&&body.isEmpty())return;
         // Never capture password or verification-code notifications in reports.
         String hay=(title+" "+body).toLowerCase(TR);
-        if(hay.contains("doğrulama kod")||hay.contains("verification code")||hay.contains("one-time password")||hay.contains("tek kullanımlık şifre")||hay.contains("otp code"))return;
+        if(hay.matches("(?s).*(?:doğrulama|onay kod|güvenlik kod|giriş kod|verification|security code|login code|one[- ]time|tek kullanımlık|\\botp\\b|\\b2fa\\b|\\bpin kod|şifreniz|parolanız|passcode).*"))return;
         Entry v=new Entry();v.pkg=pkg;v.title=title;v.body=body;v.time=sbn.getPostTime();v.mail=isMail;
         try{PackageManager pm=c.getPackageManager();v.app=pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).toString();}catch(Exception ex){v.app=pkg;}
         entries.remove(sbn.getKey());entries.put(sbn.getKey(),v);
@@ -58,6 +58,7 @@ final class NotificationInbox {
         ArrayList<Entry> list=new ArrayList<>();
         Set<String> selection=selected(c,mail);if(!mail)selection.addAll(selected(c,true));
         long since=System.currentTimeMillis()-7L*86400000;
+        entries.entrySet().removeIf(e->e.getValue().time<since);
         for(Entry x:entries.values())if(selection.contains(x.pkg)&&x.time>=since)list.add(x);
         list.sort((x,y)->Long.compare(y.time,x.time));
         String title=mail?"E-posta bildirimleri":"Telefon bildirimleri";

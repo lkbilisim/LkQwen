@@ -23,7 +23,8 @@ import org.vosk.LogLevel;
 public final class VoiceService extends Service {
     static final String START="com.lodoskent.lkqwen.VOICE_WAKE", MANUAL="com.lodoskent.lkqwen.VOICE_MANUAL", STOP="com.lodoskent.lkqwen.VOICE_STOP", END="com.lodoskent.lkqwen.VOICE_END";
     static final int ONGOING=601, READY=602;
-    static volatile boolean running,wakeRunning,dialogueRunning;
+    static volatile boolean running,wakeRunning,dialogueRunning,manualRunning;
+    private static volatile VoiceService owner;
     private volatile boolean alive,manualRequested,wake,endRequested;
     private SpeechOutput speech;
     private boolean echoCancel;
@@ -44,11 +45,11 @@ public final class VoiceService extends Service {
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(i==null||STOP.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
-        if(END.equals(i.getAction())){if(!alive){stopSelf();return START_NOT_STICKY;}endRequested=true;if(speech!=null)speech.stop();return START_NOT_STICKY;}
+        if(END.equals(i.getAction())){if(!alive){stopSelf();return START_NOT_STICKY;}endRequested=true;manualRequested=false;manualRunning=false;VoiceBridge.clear();if(speech!=null)speech.stop();Process p=whisperProcess;if(p!=null)p.destroyForcibly();return START_NOT_STICKY;}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY;}
-        speech=SpeechOutput.get(this);
+        owner=this;speech=SpeechOutput.get(this);
         if(START.equals(i.getAction()))wake=true;
-        if(MANUAL.equals(i.getAction()))manualRequested=true;
+        if(MANUAL.equals(i.getAction())){manualRequested=true;manualRunning=true;}
         wakeRunning=wake;
         VoiceBridge.status(wake?"Uyandırma motoru hazırlanıyor...":"Yerel ses motoru hazırlanıyor...");
         try{
@@ -76,6 +77,7 @@ public final class VoiceService extends Service {
         }return b.build();
     }
     private void status(String s){
+        if(owner!=this)return;
         String identity=name()+"|"+s;if(identity.equals(lastStatus))return;lastStatus=identity;
         VoiceBridge.status(s);ui.post(()->{if(alive)try{getSystemService(NotificationManager.class).notify(ONGOING,notice(s,true));}catch(RuntimeException ignored){}});
     }
@@ -85,6 +87,7 @@ public final class VoiceService extends Service {
     private void publish(String text,boolean wakeCommand){
         if(!VoiceText.usable(text)){status("Konuşma anlaşılamadı. Tekrar söyleyebilirsin.");return;}
         ui.post(()->{
+            if(!alive||owner!=this||endRequested)return;
             if(!unlocked()){
                 // No automatic execution or secret text on lock screen.
                 VoiceBridge.clear();try{getSystemService(NotificationManager.class).notify(READY,notice("Komut için telefonun kilidini açıp tekrar söyle.",false));}catch(RuntimeException ignored){}return;
@@ -204,7 +207,7 @@ public final class VoiceService extends Service {
     }
     private void loop(){
         AudioRecord rec=null;NoiseSuppressor ns=null;AutomaticGainControl agc=null;AcousticEchoCanceler aec=null;
-        boolean dialogue=false,oneShot=false;long lastTurn=SystemClock.elapsedRealtime();boolean openedFromWake=false;
+        boolean dialogue=false,oneShot=false;long lastTurn=SystemClock.elapsedRealtime();boolean openedFromWake=false;long lastFallback=0;
         try{
             status("Yerel ses motorları hazırlanıyor...");
             speech.prewarm();
@@ -217,13 +220,13 @@ public final class VoiceService extends Service {
                 try{if(AutomaticGainControl.isAvailable()){agc=AutomaticGainControl.create(rec.getAudioSessionId());if(agc!=null)agc.setEnabled(true);}}catch(Exception ignored){}
                 rec.startRecording();
                 while(alive){
-                    if(endRequested){endRequested=false;dialogue=false;oneShot=false;dialogueRunning=false;speech.stop();}
+                    if(endRequested){endRequested=false;dialogue=false;oneShot=false;dialogueRunning=false;manualRunning=false;speech.stop();VoiceBridge.clear();}
                     if(manualRequested){
                         manualRequested=false;dialogue=preferences().getBoolean("voice_auto",true);oneShot=!dialogue;openedFromWake=false;lastTurn=SystemClock.elapsedRealtime();
-                        speech.stop();dialogueRunning=dialogue;
+                        speech.stop();dialogueRunning=dialogue;manualRunning=oneShot;
                     }
                     // A phone lock suspends all continuous command collection. A user may wake again after unlock.
-                    if((dialogue||oneShot)&&!unlocked()){dialogue=false;oneShot=false;dialogueRunning=false;speech.stop();VoiceBridge.status("Devam etmek için telefonun kilidini aç.");}
+                    if((dialogue||oneShot)&&!unlocked()){dialogue=false;oneShot=false;dialogueRunning=false;manualRunning=false;speech.stop();VoiceBridge.clear();VoiceBridge.status("Devam etmek için telefonun kilidini aç.");}
                     if(dialogue){
                         if(VoiceBridge.busy||speech.active())lastTurn=SystemClock.elapsedRealtime();
                         if(SystemClock.elapsedRealtime()-lastTurn>45000){dialogue=false;dialogueRunning=false;}
@@ -243,10 +246,11 @@ public final class VoiceService extends Service {
                     resumeRecord(rec);
                     Capture c=capture(rec,model,inSession?1500:1000,!inSession,inSession);
                     if(c==null){
-                        if(oneShot&&SystemClock.elapsedRealtime()-lastTurn>12000){oneShot=false;status("Konuşma duyulmadı. Mikrofona tekrar dokun.");}
+                        if(oneShot&&SystemClock.elapsedRealtime()-lastTurn>12000){oneShot=false;manualRunning=false;status("Konuşma duyulmadı. Mikrofona tekrar dokun.");}
                         continue;
                     }
                     String first=VoiceText.cleanTranscript(recognized(model,c.pcm));
+                    if(!alive||owner!=this||endRequested)continue;
                     if(inSession){
                         if(!unlocked())continue;
                         if(c.overlap){
@@ -255,38 +259,40 @@ public final class VoiceService extends Service {
                             if(SpeechText.resemblesEcho(first,c.spoken))continue;
                             if(SpeechText.interruption(first)||SpeechText.endSession(first)||(echoCancel&&VoiceText.usable(first))){
                                 speech.stop();lastTurn=SystemClock.elapsedRealtime();
-                                if(SpeechText.endSession(first)){dialogue=false;oneShot=false;dialogueRunning=false;}
+                                if(SpeechText.endSession(first)){dialogue=false;oneShot=false;dialogueRunning=false;manualRunning=false;}
                                 else status("Seni dinliyorum; devam et...");
                             }
                             continue;
                         }
                         if(VoiceBridge.busy){
                             if(SpeechText.interruption(first)||SpeechText.endSession(first)){VoiceBridge.interrupt();speech.stop();lastTurn=SystemClock.elapsedRealtime();}
-                            if(SpeechText.endSession(first)){dialogue=false;oneShot=false;dialogueRunning=false;}
+                            if(SpeechText.endSession(first)){dialogue=false;oneShot=false;dialogueRunning=false;manualRunning=false;}
                             continue;
                         }
                         if(speech.active())speech.stop();
                         pauseRecord(rec);status("Konuşmanı çözümlüyorum...");
                         String command=VoiceText.cleanTranscript(transcribe(c.pcm,first));
+                        if(!alive||owner!=this||endRequested||!unlocked())continue;
                         String addressed=VoiceText.afterWake(command,phrase());
                         if(addressed!=null){
                             command=VoiceText.cleanTranscript(addressed);
                             if(command.isEmpty()){
-                                dialogue=true;oneShot=false;dialogueRunning=true;lastTurn=SystemClock.elapsedRealtime();
+                                dialogue=true;oneShot=false;manualRunning=false;dialogueRunning=true;lastTurn=SystemClock.elapsedRealtime();
                                 status("Efendim, seni dinliyorum.");if(speech.enabled())speech.speak("Efendim, seni dinliyorum.");else beep();
                                 resumeRecord(rec);continue;
                             }
                         }
                         if(!VoiceText.usable(command)){status("Seni anlayamadım, tekrar söyleyebilirsin.");resumeRecord(rec);continue;}
                         if(SpeechText.endSession(command)){
-                            dialogue=false;oneShot=false;dialogueRunning=false;speech.speak("Görüşürüz.");status("Sesli sohbet bitti.");
+                            dialogue=false;oneShot=false;dialogueRunning=false;manualRunning=false;speech.speak("Görüşürüz.");status("Sesli sohbet bitti.");
                         }else if(SpeechText.interruption(command)){
                             speech.stop();status("Seni dinliyorum.");
                         }else{
                             publish(command,dialogue);lastTurn=SystemClock.elapsedRealtime();
-                            if(oneShot){oneShot=false;if(!wake)break;}
+                            if(oneShot){oneShot=false;manualRunning=false;}
+                            // Let the UI receive the command before the one-shot service can disappear.
                             // A command may open another app. Follow-up collection pauses there.
-                            Thread.sleep(200);
+                            Thread.sleep(250);
                             openedFromWake=false;
                         }
                         if(alive)resumeRecord(rec);
@@ -296,14 +302,24 @@ public final class VoiceService extends Service {
                     boolean checked=false;
                     // The small Turkish Vosk vocabulary may not recognize a custom name at all.
                     // Quality-first secondary verification of short speech, even when Vosk has no matching token.
-                    boolean shortSpeech=c.pcm.length<=RATE*2*12;
-                    if(after==null&&(VoiceText.maybeWake(first,wakePhrase)||shortSpeech)){
+                    boolean shortSpeech=c.pcm.length<=RATE*2*6;
+                    boolean candidate=VoiceText.maybeWake(first,wakePhrase);
+                    long now=SystemClock.elapsedRealtime();
+                    if(after==null&&(candidate||(shortSpeech&&now-lastFallback>=3000))){
+                        lastFallback=now;
                         pauseRecord(rec);status("Uyandırma sözcüğü doğrulanıyor...");
                         after=VoiceText.afterWake(transcribe(c.pcm,first),wakePhrase);checked=true;
                     }
                     if(after!=null&&after.isEmpty()&&!checked&&c.pcm.length>RATE*2*3){
                         pauseRecord(rec);String improved=VoiceText.afterWake(transcribe(c.pcm,first),wakePhrase);
                         if(improved!=null&&!improved.isEmpty())after=improved;checked=true;
+                    }
+                    if(!alive||owner!=this||endRequested)continue;
+                    if(after!=null&&!unlocked()){
+                        // A deliberate wake can acknowledge a locked phone, but never execute or retain a tool request.
+                        VoiceBridge.clear();pauseRecord(rec);status("Devam etmek için telefonun kilidini aç.");
+                        if(speech.enabled())speech.speak("Devam etmek için telefonun kilidini aç.");else beep();
+                        if(alive)resumeRecord(rec);continue;
                     }
                     if(after!=null&&unlocked()){
                         pauseRecord(rec);dialogue=true;dialogueRunning=true;openedFromWake=true;lastTurn=SystemClock.elapsedRealtime();
@@ -316,6 +332,7 @@ public final class VoiceService extends Service {
                                 String improved=VoiceText.afterWake(transcribe(c.pcm,first),wakePhrase);
                                 if(improved!=null&&!improved.isEmpty())after=improved;
                             }
+                            if(!alive||owner!=this||endRequested||!unlocked())continue;
                             String command=VoiceText.cleanTranscript(after);
                             if(command.isEmpty()){
                                 status("Efendim, seni dinliyorum.");if(speech.enabled())speech.speak("Efendim, seni dinliyorum.");else beep();
@@ -331,12 +348,13 @@ public final class VoiceService extends Service {
         finally{
             if(ns!=null)try{ns.release();}catch(Exception ignored){}if(agc!=null)try{agc.release();}catch(Exception ignored){}if(aec!=null)try{aec.release();}catch(Exception ignored){}
             if(rec!=null){try{rec.stop();}catch(Exception ignored){}try{rec.release();}catch(Exception ignored){}}
-            activeRecord=null;alive=false;running=false;wakeRunning=false;dialogueRunning=false;if(!engineFailed)VoiceBridge.status("Dinleme durdu.");ui.post(this::stopSelf);
+            activeRecord=null;alive=false;
+            if(owner==this){running=false;wakeRunning=false;dialogueRunning=false;manualRunning=false;if(!engineFailed)VoiceBridge.status("Dinleme durdu.");ui.post(()->{if(owner==this&&!alive)stopSelf();});}
         }
     }
     @Override public void onDestroy(){
-        alive=false;running=false;wakeRunning=false;dialogueRunning=false;wake=false;manualRequested=false;
-        if(speech!=null)speech.stop();if(!engineFailed)VoiceBridge.status("Dinleme durdu.");
+        alive=false;wake=false;manualRequested=false;
+        if(owner==this){owner=null;running=false;wakeRunning=false;dialogueRunning=false;manualRunning=false;VoiceBridge.clear();if(speech!=null)speech.stop();if(!engineFailed)VoiceBridge.status("Dinleme durdu.");}
         AudioRecord r=activeRecord;if(r!=null)try{r.stop();}catch(Exception ignored){}
         Process p=whisperProcess;if(p!=null)p.destroyForcibly();if(thread!=null)thread.interrupt();
         preferences().edit().putBoolean("wake_enabled",false).apply();

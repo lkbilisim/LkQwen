@@ -159,11 +159,10 @@ final class PhoneTools {
     static int[] parseAlarm(String input){return AlarmTime.parse(input);}
     private void setAlarm(String user,Consumer<String> result){
         Calendar now=Calendar.getInstance();String s=norm(user);
-        Matcher relative=Pattern.compile("(\\d{1,3})\\s*(dakika|saat)\\s*sonra").matcher(s);
         int[] hm;
-        if(relative.find()){
-            int amount=Integer.parseInt(relative.group(1)),minutes=amount*(relative.group(2).equals("saat")?60:1);
-            if(minutes<1||minutes>=1440){result.accept("24 saatten kısa bir süre belirt veya kesin saat söyle.");return;}
+        if(s.matches(".*\\bsonra\\b.*")&&!s.contains("öğleden sonra")){
+            Integer minutes=AlarmTime.relativeMinutes(user);
+            if(minutes==null||minutes<1||minutes>=1440){result.accept("Süreyi açık söyle: örneğin 'beş dakika sonra beni uyandır'.");return;}
             Calendar when=(Calendar)now.clone();when.add(Calendar.MINUTE,minutes);
             hm=new int[]{when.get(Calendar.HOUR_OF_DAY),when.get(Calendar.MINUTE)};
         }else{hm=parseAlarm(user);}
@@ -194,8 +193,8 @@ final class PhoneTools {
     }
     boolean handle(String input,Consumer<String> result){
         String s=norm(input);
-        if(s.contains("nasıl")||s.contains("neden")||s.contains("nedir")||s.matches(".*(?:\\bkurma\\b|\\buyandırma\\b|\\barama\\b).*"))return false;
-        if((s.contains("alarm")||s.contains("uyandır"))&&(s.contains("kur")||s.contains("uyandır"))){
+        if(ActionRouter.isInformational(s))return false;
+        if((s.contains("alarm")||s.contains("uyandır"))&&(s.contains("kur")||s.contains("ayarla")||s.contains("uyandır"))){
             setAlarm(input,result);return true;
         }
         if(s.startsWith("ara:")){lookupContact(input.substring(input.indexOf(':')+1).trim(),result);return true;}

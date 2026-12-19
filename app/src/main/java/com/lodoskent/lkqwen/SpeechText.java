@@ -8,7 +8,8 @@ import java.util.regex.*;
 final class SpeechText {
     static String clean(String text){
         if(text==null)return "";
-        String s=text.replaceAll("(?s)```.*?```"," ")
+        String s=text.replaceAll("(?iu)[\\[(](?:el sallama|gülümseme|gülen yüz|kahkaha|kalp|başparmak)[\\s-]+emojisi[\\])]", " ")
+            .replaceAll("(?s)```.*?```"," ")
             .replaceAll("!\\[([^\\]]*)\\]\\([^)]*\\)","$1")
             .replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)","$1")
             .replaceAll("(?i)https?://\\S+|www\\.\\S+"," ")
@@ -23,7 +24,7 @@ final class SpeechText {
             int c=s.codePointAt(i);i+=Character.charCount(c);
             if((c>=0x1F000&&c<=0x1FAFF)||(c>=0x2600&&c<=0x27BF)||
                (c>=0x2300&&c<=0x23FF)||c==0x200D||c==0xFE0F||c==0xFE0E||c==0x20E3||
-               c==0x00A9||c==0x00AE||c==0x2122){continue;}
+               c==0x00A9||c==0x00AE||c==0x2122){b.append(' ');continue;}
             b.appendCodePoint(c);
         }
         return numbers(b.toString().replaceAll("\\s*\\n+\\s*",". ").replaceAll("\\s+"," ")

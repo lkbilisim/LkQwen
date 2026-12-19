@@ -1,6 +1,5 @@
 package com.lodoskent.lkqwen;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
@@ -16,11 +15,6 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.provider.AlarmClock;
 import android.provider.Settings;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.Voice;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -32,18 +26,15 @@ import org.json.JSONArray;
 
 /** The handset tool layer. Only explicit user commands and confirmed allowlisted proposals are routed here. */
 final class MobileAssistant {
-    static final int MIC_REQUEST=42;
     private static final Locale TR=Locale.forLanguageTag("tr-TR");
     private final Activity activity;
     private final Consumer<String> status;
-    private SpeechRecognizer recognizer;
-    private boolean listening,destroyed;
+    private boolean destroyed;
     private final SpeechOutput speech;
     MobileAssistant(Activity activity, Consumer<String> status) {
         this.activity=activity;this.status=status;speech=SpeechOutput.get(activity);
     }
     boolean speechEnabled(){return speech.enabled();}
-    boolean isListening(){return listening;}
     void toggleSpeech(){
         boolean enable=!speech.enabled();activity.getPreferences(0).edit().putBoolean("speak",enable).apply();
         if(!enable)speech.stop();else speech.prewarm();
@@ -51,56 +42,7 @@ final class MobileAssistant {
     }
     void speak(String value){if(!destroyed)speech.speak(value);}
     void stopSpeech(){speech.stop();}
-    void listen(Consumer<String> result){
-        if(destroyed)return;
-        if(listening){stopListening();status.accept("Dinleme durduruldu.");return;}
-        if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)){
-            status.accept("Bu cihazda çevrimdışı konuşma tanıma servisi yok. Metin yazabilirsiniz.");
-            return;
-        }
-        if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
-            activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC_REQUEST);
-            return;
-        }
-        speech.stop();
-        try{
-            recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(activity);
-            recognizer.setRecognitionListener(new RecognitionListener(){
-                public void onReadyForSpeech(android.os.Bundle b){status.accept("Dinliyorum...");}
-                public void onBeginningOfSpeech(){}
-                public void onRmsChanged(float v){}
-                public void onBufferReceived(byte[] b){}
-                public void onEndOfSpeech(){status.accept("Ses çözümleniyor...");}
-                public void onError(int error){stopListening();status.accept("Yerel ses tanıma kullanılamadı ("+error+"). Türkçe çevrimdışı konuşma paketini kontrol edin.");}
-                public void onResults(android.os.Bundle b){
-                    ArrayList<String> matches=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    stopListening();
-                    if(matches!=null&&!matches.isEmpty()){
-                        status.accept("Ses metne çevrildi.");
-                        result.accept(matches.get(0));
-                    }else status.accept("Konuşma anlaşılamadı.");
-                }
-                public void onPartialResults(android.os.Bundle b){}
-                public void onEvent(int event,android.os.Bundle b){}
-            });
-            Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"tr-TR")
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
-                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
-            listening=true;
-            recognizer.startListening(i);
-        }catch(RuntimeException ex){stopListening();status.accept("Yerel mikrofon açılamadı: "+ex.getMessage());}
-    }
-    void stopListening(){
-        listening=false;
-        SpeechRecognizer r=recognizer;recognizer=null;
-        if(r!=null){try{r.cancel();}catch(RuntimeException ignored){}try{r.destroy();}catch(RuntimeException ignored){}}
-    }
-    void close(){
-        destroyed=true;stopListening();
-        speech.stop();
-    }
+    void close(){destroyed=true;speech.stop();}
     private String norm(String s){return s.trim().toLowerCase(TR).replaceAll("[.!?]+$","").trim();}
     private void launch(Intent i,String title,String desc,Consumer<String> result){
         try{activity.startActivity(i);result.accept(title+" için istek Android'e gönderildi.");}
@@ -187,8 +129,9 @@ final class MobileAssistant {
     /** Call only for explicit user input or an approved, validated model proposal. */
     boolean handle(String input,Consumer<String> result){
         String s=norm(input);
+        if(ActionRouter.isInformational(s))return false;
         if(s.equals("yardım")||s.equals("araçlar")||s.equals("neler yapabilirsin")){
-            result.accept("Yerel sohbet: normal bir soru yazın.\nDoğal dilde komut ver; anlaşılamayan görevleri yerel asistan planlar (model gerekir).\nTelefon araçları:\n• Telefon durumu / Pil durumu\n• Saat kaç / Bugün hangi gün\n• YouTube aç / Uygulama aç: Kamera\n• Wi-Fi aç / Bluetooth aç / Bluetooth cihazlarını listele / Wi-Fi bağlan\n• Fener aç / Ses %50 / Parlaklığı %60 yap\n• Uygulamalarımı göster / Oyunlarımı göster / Kamera aç / Alarmlarımı göster\n• SMS yaz: numara | metin / Etkinlik ekle: başlık / Haritada ara: yer\n• Web ara: konu (tarayıcıyı açar, internet gerekir)\n• 5 dakika zamanlayıcı / Saat 07:30'da beni uyandır\n• Karımı ara / Kişi adı ara\n• Önemli mailleri raporla / Bildirimleri raporla (ilk Android bildirim erişimi gerekir)\n• Hatırla: bilgi / Notlarım / Notlarımı sil\n• Mikrofon ve sesli yanıt düğmeleri. Destek varsa yerel çalışır.");
+            result.accept("Yerel sohbet: normal bir soru yazın.\nDoğal dilde komut ver; anlaşılamayan görevleri yerel asistan planlar (model gerekir).\nTelefon araçları:\n• Telefon durumu / Pil durumu\n• Saat kaç / Bugün hangi gün\n• YouTube aç / Uygulama aç: Kamera\n• Wi-Fi aç / Bluetooth aç / Bluetooth cihazlarını listele / Wi-Fi bağlan\n• Fener aç / Ses %50 / Parlaklığı %60 yap\n• Uygulamalarımı göster / Oyunlarımı göster / Kamera aç / Alarmlarımı göster\n• SMS yaz: numara | metin / Etkinlik ekle: başlık / Haritada ara: yer\n• Web ara: konu (tarayıcıyı açar, internet gerekir)\n• 5 dakika zamanlayıcı / Saat 07:30'da beni uyandır\n• Karımı ara / Kişi adı ara\n• Önemli mailleri raporla / Bildirimleri raporla (ilk Android bildirim erişimi gerekir)\n• Hatırla: bilgi / Notlarım / Notlarımı sil\n• Mikrofon ve sesli yanıt: yerel ses motorları. Uyandırmayı ayrıca etkinleştir.");
             return true;
         }
         if(s.matches("(telefon|cihaz|pil|batarya) durumu(nu göster|nu söyle)?")||s.equals("telefonun durumu")||s.equals("pil yüzde kaç")){
@@ -225,12 +168,12 @@ final class MobileAssistant {
             Uri uri=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q",term).build();
             launch(new Intent(Intent.ACTION_VIEW,uri),"İnternet araması","Arama tarayıcıya ve arama sağlayıcısına gönderilsin mi?\n"+term,result);return true;
         }
-        Matcher timer=Pattern.compile("^(\\d{1,3})\\s*dakika\\s*(zamanlayıcı|sayaç)( kur)?$").matcher(s);
+        Matcher timer=Pattern.compile("^(.+?)\\s+(?:zamanlayıcı|sayaç)(?: kur| başlat| ayarla)?$").matcher(s);
         if(timer.matches()){
-            int min=Integer.parseInt(timer.group(1));
-            if(min<1||min>180){result.accept("1 ile 180 dakika arasında süre girin.");return true;}
+            Integer min=AlarmTime.durationMinutes(timer.group(1));
+            if(min==null||min<1||min>180){result.accept("1 ile 180 dakika arasında açık bir süre söyle.");return true;}
             launch(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH,min*60).putExtra(AlarmClock.EXTRA_SKIP_UI,true),
-                    "Zamanlayıcı",min+" dakika için saat uygulaması açılsın mı?",result);return true;
+                    "Zamanlayıcı","",result);return true;
         }
         if(s.matches("(?:uygulamalar(?:ımı|ı)? (?:göster|listele)|uygulamalar|uygulama aç|uygulama listesi)")){pickApps(apps(false),"Hangi uygulamayı açayım?",result);return true;}
         if(s.matches("(?:oyunlar(?:ımı|ı)? (?:göster|listele)|oyunlar|oyun aç|oyun listesi)")){pickApps(apps(true),"Hangi oyunu açayım?",result);return true;}

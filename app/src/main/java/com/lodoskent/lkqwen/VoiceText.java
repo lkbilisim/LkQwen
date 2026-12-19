@@ -46,7 +46,7 @@ final class VoiceText {
         while(m.find())m.appendReplacement(b,Matcher.quoteReplacement(noiseLabel(m.group())?" ":m.group()));
         m.appendTail(b);x=b.toString().replaceAll("\\s+"," ").trim();
         String n=normalized(x);
-        if(n.isEmpty()||n.matches("(?:altyazi(?: m k)?|abone olmayi unutmayin|izlediginiz icin tesekkurler|izlediginiz icin tesekkur ederim|gerilim muzigi|arka plan muzigi|blank audio|music|silence)"))return "";
+        if(n.isEmpty()||n.matches("(?:altyazi(?: m k)?|abone olmayi unutmayin|izlediginiz icin tesekkurler|izlediginiz icin tesekkur ederim|gerilim muzigi|arka plan muzigi|muzik|muzigi|gurultu|sessizlik|alkis|kahkaha|blank audio|music|silence|noise|applause|laughter)"))return "";
         // Whole bracketed acoustic annotation, not an actual spoken utterance.
         if(LABEL.matcher(x).matches()&&noiseLabel(x))return "";
         return x;

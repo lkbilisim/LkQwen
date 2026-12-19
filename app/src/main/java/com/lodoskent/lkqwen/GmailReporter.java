@@ -91,7 +91,9 @@ final class GmailReporter {
             try(InputStream in=p.getInputStream()){
                 byte[] b=new byte[1536];int n=0,r;
                 while(n<b.length&&(r=in.read(b,n,b.length-n))!=-1){check();n+=r;}
-                String data=new String(b,0,n,StandardCharsets.UTF_8);
+                java.nio.charset.Charset charset=StandardCharsets.UTF_8;
+                try{String name=new javax.mail.internet.ContentType(p.getContentType()).getParameter("charset");if(name!=null)charset=java.nio.charset.Charset.forName(javax.mail.internet.MimeUtility.javaCharset(name));}catch(Exception ignored){}
+                String data=new String(b,0,n,charset);
                 if(p.isMimeType("text/html"))data=Html.fromHtml(data,Html.FROM_HTML_MODE_LEGACY).toString();
                 return clipped(data,240);
             }
@@ -136,7 +138,7 @@ final class GmailReporter {
             if(folder==null)throw new IOException("Gmail Önemli etiket klasörü bulunamadı. Gmail'deki Önemli etiketinin IMAP'te gösterildiğini kontrol et.");
             folder.open(Folder.READ_ONLY);check();
             int total=folder.getMessageCount();
-            if(total==0)return new Report("Gmail Önemli klasöründe ileti bulunamadı.","");
+            if(total<=0)return new Report("Gmail Önemli klasöründe ileti bulunamadı.","");
             // Bound bandwidth and report scope. Select unread messages ahead of read ones in the latest 30.
             Message[] mail=folder.getMessages(Math.max(1,total-29),total);
             FetchProfile fp=new FetchProfile();fp.add(FetchProfile.Item.ENVELOPE);fp.add(FetchProfile.Item.FLAGS);folder.fetch(mail,fp);

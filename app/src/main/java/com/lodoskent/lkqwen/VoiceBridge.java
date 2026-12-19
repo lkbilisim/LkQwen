@@ -23,7 +23,7 @@ final class VoiceBridge {
     static void interrupt(){UI.post(()->{if(interrupt!=null)interrupt.run();});}
     static void attach(BiConsumer<String,Boolean> command,Consumer<String> state,Runnable stop){
         result=command;status=state;interrupt=stop;attached=true;state.accept(latestStatus);
-        if(pending!=null){String text=pending;long elapsed=SystemClock.elapsedRealtime()-pendingAt;pending=null;if(elapsed<120000)command.accept(text,pendingWake);}
+        if(pending!=null){String text=pending;long elapsed=SystemClock.elapsedRealtime()-pendingAt;pending=null;if(elapsed<15000)command.accept(text,pendingWake);}
     }
     static void detach(){result=null;status=null;interrupt=null;attached=false;}
     static void status(String text){latestStatus=text;UI.post(()->{if(status!=null)status.accept(latestStatus);});}
@@ -31,5 +31,5 @@ final class VoiceBridge {
         if(result==null){pending=text;pendingWake=wakeCommand;pendingAt=SystemClock.elapsedRealtime();return false;}
         result.accept(text,wakeCommand);return true;
     }
-    static void clear(){pending=null;}
+    static void clear(){if(Looper.myLooper()==Looper.getMainLooper())pending=null;else UI.post(()->pending=null);}
 }

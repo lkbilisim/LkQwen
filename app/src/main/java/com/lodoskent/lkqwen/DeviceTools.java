@@ -150,7 +150,7 @@ final class DeviceTools {
     boolean handle(String input,Consumer<String> reply){
         String s=norm(input);
         // Direct system control requires an explicit command, not an explanatory question.
-        if(s.contains("nasıl")||s.contains("neden")||s.contains("ne işe")||s.contains("hakkında")||s.contains("nedir")||s.matches(".*(?:\\baçma\\b|\\bkapatma\\b|\\bbağlanma\\b|\\byakma\\b|\\bsöndürme\\b).*"))return false;
+        if(ActionRouter.isInformational(s))return false;
         String w=s.replace("wi-fi","wifi").replace("wi fi","wifi").replace("kablosuz ağ","wifi");
         if(w.matches("wifi(?:['’]?[yiı]{1,2})? (?:aç|açabilir misin|açar mısın|etkinleştir)"))return wifi(true,reply);
         if(w.matches("wifi(?:['’]?[yiı]{1,2})? (?:kapat|devre dışı bırak|kapatır mısın)"))return wifi(false,reply);
@@ -185,8 +185,8 @@ final class DeviceTools {
         if(s.equals("dosyalar aç")||s.equals("dosyalarımı aç")||s.equals("dosyaları aç"))return launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),"Android dosya seçicisi açıldı.",reply);
         if(s.startsWith("mesaj yaz:")||s.startsWith("sms yaz:")){
             String[] args=input.substring(input.indexOf(':')+1).split("\\|",2);
-            String number=args[0].trim().replaceAll("[\\s().-]","");
-            if(!number.matches("\\+?\\d{7,15}")||args.length!=2){reply.accept("Örnek: SMS yaz: 05XXXXXXXXX | Merhaba");return true;}
+            String number=args.length>0?args[0].trim().replaceAll("[\\s().-]",""):"";
+            if(!number.matches("\\+?\\d{7,15}")||args.length!=2||args[1].trim().isEmpty()||args[1].length()>300){reply.accept("Örnek: SMS yaz: 05XXXXXXXXX | Merhaba");return true;}
             return launch(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)).putExtra("sms_body",args[1].trim()),"Mesaj taslağı açıldı. Gönderimi Mesajlar uygulamasında sen yaparsın.",reply);
         }
         if(s.startsWith("etkinlik ekle:")){
