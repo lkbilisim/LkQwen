@@ -28,6 +28,7 @@ public final class VoiceService extends Service {
     private volatile AudioRecord activeRecord;
     private volatile Process whisperProcess;
     private Thread thread;
+    private String lastStatus="";
     private final Handler ui=new Handler(Looper.getMainLooper());
     private static final int RATE=16000,FRAME=320;
     private android.content.SharedPreferences preferences(){return getSharedPreferences("MainActivity",MODE_PRIVATE);}
@@ -66,19 +67,20 @@ public final class VoiceService extends Service {
         }return b.build();
     }
     private void status(String s){
+        if(s.equals(lastStatus))return;lastStatus=s;
         VoiceBridge.status(s);ui.post(()->{if(alive)try{getSystemService(NotificationManager.class).notify(ONGOING,notice(s,true));}catch(RuntimeException ignored){}});
     }
     private boolean unlocked(){
         KeyguardManager k=getSystemService(KeyguardManager.class);return k==null||!k.isDeviceLocked();
     }
-    private void publish(String text){
+    private void publish(String text,boolean wakeCommand){
         if(!VoiceText.usable(text)){status("Konuşma anlaşılamadı. Tekrar söyleyebilirsin.");return;}
         ui.post(()->{
             if(!unlocked()){
                 // No automatic execution or secret text on lock screen.
                 VoiceBridge.clear();try{getSystemService(NotificationManager.class).notify(READY,notice("Komut için telefonun kilidini açıp tekrar söyle.",false));}catch(RuntimeException ignored){}return;
             }
-            if(VoiceBridge.offer(text))return;
+            if(VoiceBridge.offer(text,wakeCommand))return;
             MehirInteractionService.present();try{getSystemService(NotificationManager.class).notify(READY,notice("Sesli komut hazır. Mehir AI'ı aç.",false));}catch(RuntimeException ignored){}
         });
     }
@@ -152,7 +154,7 @@ public final class VoiceService extends Service {
             String prefix=wav.getAbsolutePath()+".result";out=new File(prefix+".txt");log=new File(prefix+".log");wav(wav,pcm);
             ProcessBuilder pb=new ProcessBuilder(binary.getAbsolutePath(),"-m",model.getAbsolutePath(),"-f",wav.getAbsolutePath(),"-l","tr","-t","3","-ng","-nt","-np","-otxt","-of",prefix);
             pb.redirectErrorStream(true).redirectOutput(log);whisperProcess=pb.start();
-            boolean done=whisperProcess.waitFor(45,TimeUnit.SECONDS);
+            boolean done=whisperProcess.waitFor(20,TimeUnit.SECONDS);
             if(!done){whisperProcess.destroyForcibly();return fallback;}
             if(whisperProcess.exitValue()!=0||!out.isFile()||out.length()>8192)return fallback;
             String value=new String(java.nio.file.Files.readAllBytes(out.toPath()),StandardCharsets.UTF_8).trim()
@@ -168,6 +170,12 @@ public final class VoiceService extends Service {
     private void beep(){
         try{ToneGenerator t=new ToneGenerator(AudioManager.STREAM_MUSIC,45);t.startTone(ToneGenerator.TONE_PROP_BEEP,130);Thread.sleep(180);t.release();}catch(Exception ignored){}
     }
+    private static void pauseRecord(AudioRecord r){
+        if(r.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)r.stop();
+    }
+    private static void resumeRecord(AudioRecord r){
+        if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)r.startRecording();
+    }
     private void loop(){
         AudioRecord rec=null;NoiseSuppressor ns=null;AutomaticGainControl agc=null;
         try{
@@ -181,30 +189,57 @@ public final class VoiceService extends Service {
                 rec.startRecording();
                 while(alive&&(wake||manualRequested)){
                     boolean manual=manualRequested;manualRequested=false;
-                    status(manual?"Dinliyorum...":"Uyandırma kelimesi: "+phrase());
-                    Capture c=capture(rec,manual?9000:0,!manual);
-                    if(c==null){if(manual){status("Konuşma duyulmadı.");if(!wake)break;}continue;}
-                    rec.stop();
+                    status(manual?"Dinliyorum, komutunu söyle...":"Uyandırma bekleniyor: "+phrase());
+                    Capture c=capture(rec,manual?10000:0,!manual);
+                    if(c==null){
+                        if(manual){status("Konuşma duyulmadı. Mikrofona tekrar dokun.");if(!wake)break;}
+                        continue;
+                    }
+                    // Keep one recording session for ordinary Vosk wake listening.
+                    // Pause only for an explicit manual command or plausible/verified wake.
+                    if(manual)pauseRecord(rec);
                     String first=recognized(model,c.pcm);
                     if(manual){
-                        status("Türkçe konuşma çözümleniyor...");
-                        publish(transcribe(c.pcm,first));
+                        status("Komut çözümleniyor (Whisper)...");
+                        publish(transcribe(c.pcm,first),false);
                         if(!wake)break;
                     }else{
-                        String wakePhrase=phrase();String after=VoiceText.afterWake(first,wakePhrase);
+                        String wakePhrase=phrase(),after=VoiceText.afterWake(first,wakePhrase);
+                        boolean checked=false;
+                        if(after==null&&VoiceText.maybeWake(first,wakePhrase)){
+                            pauseRecord(rec);
+                            status("Uyandırma sözcüğü doğrulanıyor...");
+                            String verified=transcribe(c.pcm,first);
+                            after=VoiceText.afterWake(verified,wakePhrase);
+                            checked=true;
+                        }
                         if(after!=null){
+                            pauseRecord(rec);
                             if(after.isEmpty()){
-                                beep();status("Uyandım. Komutunu söyle.");rec.startRecording();
-                                Capture cmd=capture(rec,9500,false);rec.stop();
-                                if(cmd!=null){status("Komut çözümleniyor...");publish(transcribe(cmd.pcm,recognized(model,cmd.pcm)));}
+                                status("Uyandım! Komutunu söyle.");beep();
+                                if(!alive)break;
+                                resumeRecord(rec);
+                                Capture cmd=capture(rec,11000,false);pauseRecord(rec);
+                                if(cmd!=null){
+                                    status("Komut çözümleniyor (Whisper)...");
+                                    publish(transcribe(cmd.pcm,recognized(model,cmd.pcm)),true);
+                                }else{
+                                    status("Komut duyulmadı. Uyandırma kelimesini tekrar söyle.");
+                                    Thread.sleep(900);
+                                }
                             }else{
-                                status("Komut çözümleniyor...");
-                                String full=transcribe(c.pcm,first),improved=VoiceText.afterWake(full,wakePhrase);
-                                publish(improved!=null&&!improved.isEmpty()?improved:after);
+                                status("Komut çözümleniyor (Whisper)...");
+                                if(!checked){
+                                    String full=transcribe(c.pcm,first),improved=VoiceText.afterWake(full,wakePhrase);
+                                    if(improved!=null&&!improved.isEmpty())after=improved;
+                                }
+                                publish(after,true);
                             }
                         }
                     }
-                    if(alive&&(wake||manualRequested)){Thread.sleep(150);rec.startRecording();}
+                    if(alive&&(wake||manualRequested)&&rec.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING){
+                        Thread.sleep(150);if(alive)resumeRecord(rec);
+                    }
                 }
             }
         }catch(InterruptedException ignored){Thread.currentThread().interrupt();}

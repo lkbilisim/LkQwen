@@ -305,7 +305,7 @@ public class MainActivity extends Activity {
                 try{gmail.disconnect();Toast.makeText(this,"Gmail bağlantısı kaldırıldı.",Toast.LENGTH_SHORT).show();}
                 catch(Exception ex){Toast.makeText(this,"Bağlantı bilgileri silinirken hata oluştu.",Toast.LENGTH_SHORT).show();}
             }).show());
-        detailRow(v,"mic","Sesli komut","Mikrofondan tanınan komutu gönderme seçeneği",()->{
+        detailRow(v,"mic","Sesli komut","Mikrofon düğmesinden gelen komutu otomatik gönder; uyandırma komutları doğrudan gönderilir.",()->{
             boolean old=getPreferences(0).getBoolean("voice_auto",true);
             getPreferences(0).edit().putBoolean("voice_auto",!old).apply();
             Toast.makeText(this,!old?"Sesli komut otomatik gönderilecek.":"Sesli komut önce metin alanında gösterilecek.",Toast.LENGTH_LONG).show();
@@ -317,7 +317,7 @@ public class MainActivity extends Activity {
         LinearLayout info=column();pad(info,15,15,15,15);info.setBackground(Skin.shape(this,Skin.PANEL,15,Skin.LINE));
         info.addView(label("Yerel motor",15,Skin.WHITE,true),lp(-1,-2));gap(info,8);
         info.addView(label("llama.cpp  •  ARM64\nQwen3.5 2B Q6_K\nWhisper Base Q5_1 + Türkçe Vosk\nVAD · gürültü filtresi · yerel TTS\nHarici yapay zekâ API'si yok",13,Skin.MUTED,false),lp(-1,-2));gap(info,10);
-        info.addView(label("Mehir AI 0.6.0  •  Q6",12,Skin.CYAN,true),lp(-1,-2));v.addView(info,lp(-1,-2));return detailScroll(v);
+        info.addView(label("Mehir AI 0.6.1  •  Q6",12,Skin.CYAN,true),lp(-1,-2));v.addView(info,lp(-1,-2));return detailScroll(v);
     }
     private void showPage(int index){
         if(index<0||index>=pages.length)return;
@@ -373,10 +373,10 @@ public class MainActivity extends Activity {
             getPreferences(0).edit().putString("wake_phrase",phrase).putBoolean("wake_custom",true).apply();d.dismiss();Toast.makeText(this,"Uyandırma: "+phrase,Toast.LENGTH_SHORT).show();
         });
     }
-    private void receiveVoice(String text){
+    private void receiveVoice(String text,boolean wakeCommand){
         if(closed||busy){if(!closed)status.setText("Bir işlem sürüyor; sesli komutu tekrar söyle.");return;}
         showPage(0);prompt.setText(text);prompt.setSelection(prompt.length());
-        if(getPreferences(0).getBoolean("voice_auto",true))sendMessage();
+        if(wakeCommand||getPreferences(0).getBoolean("voice_auto",true))sendMessage();
     }
     private void setupPermissions(){
         java.util.ArrayList<String> perms=new java.util.ArrayList<>(),labels=new java.util.ArrayList<>();

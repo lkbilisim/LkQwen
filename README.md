@@ -1,3 +1,13 @@
+# Mehir AI Mobil 0.6.1 (LKQwen) — ses ve alarm düzeltmesi
+
+- Uyandırma beklerken normal ortam konuşması için AudioRecord durdurulup yeniden başlatılmaz. Geçerli veya olası uyandırma ve manuel komut işlenirken kısa duraklama normaldir; Android mikrofon gizlilik göstergesi gizlenmez.
+- Vosk olası bir selamlama algıladığı halde tam uyandırma sözcüğünü tanımadıysa Whisper yerel doğrulaması yapılır. Yalnız doğrulanmış uyandırma komutu çalıştırılır; Hey/Ey yazım farkı, işaretler ve Türkçe karakterler desteklenir. Özel adın gerçek cihazdaki doğruluğu hâlâ test gerektirir.
+- Uyandırma yoluyla gelen komutlar otomatik gönderilir; mikrofon düğmesine ait otomatik gönderme tercihi ayrı kalır. Komut için 11 saniye beklenir, Whisper 20 saniye sonunda Vosk sonucuna döner. Durum mesajları dinleme/doğrulama/çözümleme aşamalarını belirtir.
+- Türkçe alarm saati ayrıştırıcısı yazıyla ve ekli saatlerle (yediye, sekize, dörde, yirmi üçe) çalışır; otomatik testler eklendi. Android Saat uygulamasındaki gerçek alarmın kurulduğu fiziksel cihazda doğrulanmalıdır.
+- Arayüz, Q6 modeli, izinler, uygulama kimliği ve diğer araçlar korunur. Play Protect bildirim erişimi engeli ve kalıcı APK imzalama bu yamanın kapsamı dışındadır; güvenlik korumasını kapatmak önerilmez.
+
+---
+
 # Mehir AI Mobil 0.6.0 (LKQwen)
  
 Görünen uygulama ve varsayılan asistan adı Mehir AI; teknik proje adı, GitHub deposu, Android applicationId ve kalıcı Q6 model yolu LKQwen olarak kalır. LodosKentHost/MAA ana Mehir AI'dan tamamen bağımsızdır.
