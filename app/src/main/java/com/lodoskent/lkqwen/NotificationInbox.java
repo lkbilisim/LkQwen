@@ -41,10 +41,11 @@ final class NotificationInbox {
         String title=clip(e.getCharSequence(Notification.EXTRA_TITLE),140),body=clip(e.getCharSequence(Notification.EXTRA_BIG_TEXT),360);
         if(body.isEmpty())body=clip(e.getCharSequence(Notification.EXTRA_TEXT),360);
         long arrival=sbn.getPostTime();
-        if(android.os.Build.VERSION.SDK_INT>=28){
-            Notification.MessagingStyle style=Notification.MessagingStyle.extractMessagingStyleFromNotification(notification);
-            if(style!=null&&!style.getMessages().isEmpty()){
-                Notification.MessagingStyle.Message message=style.getMessages().get(style.getMessages().size()-1);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.os.Parcelable[] bundles=android.os.Build.VERSION.SDK_INT>=33?e.getParcelableArray(Notification.EXTRA_MESSAGES,android.os.Parcelable.class):e.getParcelableArray(Notification.EXTRA_MESSAGES);
+            java.util.List<Notification.MessagingStyle.Message> messages=bundles==null?Collections.emptyList():Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles);
+            if(!messages.isEmpty()){
+                Notification.MessagingStyle.Message message=messages.get(messages.size()-1);
                 android.app.Person sender=message.getSenderPerson();
                 if(sender!=null&&sender.getName()!=null)title=clip(sender.getName(),140);
                 String content=clip(message.getText(),360);if(!content.isEmpty())body=content;
@@ -67,7 +68,7 @@ final class NotificationInbox {
     }
     private static boolean providerMatches(String pkg,String provider){
         if(provider==null||provider.isEmpty())return true;
-        InboxSources.App app=InboxSources.byPackage(pkg);return app!=null&&provider.equals(app.provider);
+        InboxSources.App app=InboxSources.byPackage(pkg);return app!=null&&Arrays.asList(provider.split(",")).contains(app.provider);
     }
     static synchronized Report report(Context c,boolean mail,boolean important,String provider){
         if(!granted(c))return new Report("Önce Android bildirim erişimini aç ve raporlanacak uygulamaları seç.");

@@ -545,15 +545,15 @@ public class MainActivity extends Activity {
     private void reportInbox(String original,TaskIntent request){
         boolean mail=request.kind==TaskIntent.Kind.MAIL||request.kind==TaskIntent.Kind.GMAIL_BOX;
         boolean all=request.kind==TaskIntent.Kind.INBOX_ALL;
-        boolean useGmail=(mail||all)&&gmail.configured()&&(request.provider.isEmpty()||"gmail".equals(request.provider));
-        boolean useOutlook=(mail||all)&&outlook.configured()&&(request.provider.isEmpty()||"outlook".equals(request.provider));
+        boolean useGmail=(mail||all)&&gmail.configured()&&request.acceptsProvider("gmail");
+        boolean useOutlook=(mail||all)&&outlook.configured()&&request.acceptsProvider("outlook");
         if(useGmail&&"gmail".equals(request.provider)){reportGmail(original,request.important,request.openGmail);return;}
         ArrayList<String> packages=new ArrayList<>();
         Set<String> selected=InboxReaderService.selected(this);
         ArrayList<String> omitted=new ArrayList<>();
         for(InboxSources.App a:InboxSources.APPS){
             if(!all&&a.mail!=mail)continue;
-            if(!request.provider.isEmpty()&&!request.provider.equals(a.provider))continue;
+            if(!request.acceptsProvider(a.provider))continue;
             if(useGmail&&"gmail".equals(a.provider)||useOutlook&&"outlook".equals(a.provider))continue;
             if(getPackageManager().getLaunchIntentForPackage(a.pkg)==null)continue;
             if(selected.contains(a.pkg))packages.add(a.pkg);else omitted.add(a.label);

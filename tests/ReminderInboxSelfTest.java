@@ -24,6 +24,9 @@ public final class ReminderInboxSelfTest {
         route("Facebook mesajlarımı oku",TaskIntent.Kind.MESSAGES,"facebook");
         route("Outlook okunmamış maillerimi oku",TaskIntent.Kind.MAIL,"outlook");
         route("E-postalarımı ve mesajlarımı oku",TaskIntent.Kind.INBOX_ALL,"");
+        route("Gmail ve Outlook maillerimi oku",TaskIntent.Kind.MAIL,"gmail,outlook");
+        route("WhatsApp ve Instagram mesajlarımı oku",TaskIntent.Kind.MESSAGES,"whatsapp,instagram");
+        route("Gmail ve WhatsApp mesajlarımı oku",TaskIntent.Kind.INBOX_ALL,"gmail,whatsapp");
         route("WhatsApp aç",TaskIntent.Kind.DEVICE,"");
         route("WhatsApp mesajlarımı okuma",TaskIntent.Kind.CHAT,"");
         List<InboxEvidence.Field> f=Arrays.asList(new InboxEvidence.Field("row","Okunmamış"),new InboxEvidence.Field("sender_name","Ayşe"),new InboxEvidence.Field("timestamp","09:30"),new InboxEvidence.Field("message_text","Toplantı yarın."));

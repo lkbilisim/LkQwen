@@ -29,7 +29,7 @@ final class TaskIntent {
         mail|=InboxSources.isMailProvider(provider);
         boolean unread=s.matches(".*\\b(?:okunmamis|okunmadi|yeni)\\b.*");
         if(read&&s.matches(".*\\bbildirim[a-z]*\\b.*"))return new TaskIntent(Kind.NOTIFICATIONS,important,false,provider);
-        if(read&&mail&&message&&provider.isEmpty())return new TaskIntent(Kind.INBOX_ALL,important,false,"");
+        if(read&&mail&&message)return new TaskIntent(Kind.INBOX_ALL,important,false,provider);
         if(read&&message&&!mail)return new TaskIntent(Kind.MESSAGES,important,false,provider);
         if(read&&unread&&!mail&&!message&&s.matches(".*\\b(?:tum|butun|hepsi|okunmamis[a-z]*)\\b.*"))return new TaskIntent(Kind.INBOX_ALL,important,false,"");
         if(mail&&read){
@@ -45,5 +45,6 @@ final class TaskIntent {
     private static boolean onlyOpenMailReport(String s){
         return s.matches("^(?:lutfen )?gmail(?: i)? ac(?:ar misin|abilir misin)?(?: ve| sonra| ardindan)? (?:bana )?(?:onemli |acil |oncelikli )?(?:e\\s*posta[a-z]*|mail[a-z]*|posta kutu[a-z]*)(?: bana)? (?:oku|raporla|ozetle|goster|kontrol et|bana anlat)(?: ve bana anlat)?$");
     }
+    boolean acceptsProvider(String selected){return provider.isEmpty()||java.util.Arrays.asList(provider.split(",")).contains(selected);}
     private static TaskIntent result(Kind kind){return new TaskIntent(kind,false,false,"");}
 }

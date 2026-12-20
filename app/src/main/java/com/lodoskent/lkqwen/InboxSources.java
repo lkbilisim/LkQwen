@@ -39,9 +39,11 @@ final class InboxSources {
     static String provider(String input){
         String s=VoiceText.normalized(input);
         String[] names={"gmail","outlook","yahoo","protonmail","thunderbird","fairemail","mymail","whatsapp","facebook","messenger","instagram","telegram","twitter","signal","viber","discord","sms"};
-        for(String name:names)if(s.matches(".*\\b"+name+"[a-z]*\\b.*"))return name.equals("messenger")?"facebook":name;
-        return s.matches(".*\\bx (?:teki |deki |mesaj[a-z]*).*")?"twitter":"";
+        Set<String> found=new LinkedHashSet<>();
+        for(String name:names)if(s.matches(".*\\b"+name+"[a-z]*\\b.*"))found.add(name.equals("messenger")?"facebook":name);
+        if(s.matches(".*\\bx (?:teki |deki |mesaj[a-z]*).*"))found.add("twitter");
+        return String.join(",",found);
     }
-    static boolean isMailProvider(String provider){for(App a:APPS)if(a.provider.equals(provider)&&a.mail)return true;return false;}
-    static boolean isMessageProvider(String provider){for(App a:APPS)if(a.provider.equals(provider)&&!a.mail)return true;return false;}
+    static boolean isMailProvider(String provider){for(App a:APPS)if(Arrays.asList(provider.split(",")).contains(a.provider)&&a.mail)return true;return false;}
+    static boolean isMessageProvider(String provider){for(App a:APPS)if(Arrays.asList(provider.split(",")).contains(a.provider)&&!a.mail)return true;return false;}
 }
