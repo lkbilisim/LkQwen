@@ -134,7 +134,7 @@ for name in ("seda-v0.2",):
         asr_results=configurations[0][3]
         for score,threshold in ((1.5,.25),):
             kws=sherpa_onnx.KeywordSpotter(tokens=tokens,encoder=enc,decoder=dec,joiner=join,
-                num_threads=2,keywords_file=str(kw),max_active_paths=8,keywords_score=score,
+                num_threads=2,keywords_file=str(kw),max_active_paths=16,keywords_score=score,
                 keywords_threshold=threshold,num_trailing_blanks=1,provider="cpu")
             results={key:detect(kws,audio/(key+".wav"))=="wake" for key in phrases}
             pos=sum(results[k] for k in phrases if k.startswith("pos"));neg=sum(results[k] for k in phrases if not k.startswith("pos"))

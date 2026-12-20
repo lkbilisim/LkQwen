@@ -30,8 +30,8 @@ jobs:
     uses: ./.github/workflows/wake-evaluation.yml
   build:
     needs: [live-model, wake-voice]
-    # Both real language models and the native voice diagnostic must pass.
-    if: ${{ !cancelled() && needs.live-model.result == 'success' && needs.wake-voice.result == 'success' }}
+    # Always compile and lint for diagnostics; publishing remains strictly gated.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -235,7 +235,7 @@ jobs:
           path: app/build/reports/lint-results-debug.*
           if-no-files-found: warn
       - name: Publish verified-build preview (not device-tested)
-        if: github.ref == 'refs/heads/ultron-android-integration'
+        if: ${{ success() && github.ref == 'refs/heads/ultron-android-integration' && needs.live-model.result == 'success' && needs.wake-voice.result == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

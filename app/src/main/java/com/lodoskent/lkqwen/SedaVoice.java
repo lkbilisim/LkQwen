@@ -33,8 +33,8 @@ final class SedaVoice implements AutoCloseable {
         try(OutputStream out=new FileOutputStream(file)){out.write(content.getBytes(StandardCharsets.UTF_8));}
         KeywordSpotterConfig cfg=new KeywordSpotterConfig();
         cfg.setModelConfig(model(false));cfg.setKeywordsFile(file.getAbsolutePath());
-        // Exactly the native settings passed by the four-speaker / twelve-negative CI test.
-        cfg.setMaxActivePaths(8);cfg.setKeywordsScore(1.5f);cfg.setKeywordsThreshold(.25f);cfg.setNumTrailingBlanks(1);
+        // Use a wider search to retain alternative valid BPE paths; thresholds unchanged.
+        cfg.setMaxActivePaths(16);cfg.setKeywordsScore(1.5f);cfg.setKeywordsThreshold(.25f);cfg.setNumTrailingBlanks(1);
         kws=new KeywordSpotter(null,cfg);
         wakeStream=kws.createStream("");phrase=value;
     }
@@ -77,3 +77,4 @@ final class SedaVoice implements AutoCloseable {
         phrase=null;
     }
 }
+

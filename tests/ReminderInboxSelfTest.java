@@ -22,6 +22,10 @@ public final class ReminderInboxSelfTest {
         ReminderTime.Result draft=ReminderTime.parse(plan,NOW);eq(draft.date,LocalDate.of(2026,12,31));eq(draft.time,null);eq(draft.title,"");eq(draft.error,null);
         date("otuz bir aralık iki bin yirmi altı saat 09:00 yılbaşı hazırlığı plan kur",LocalDate.of(2026,12,31),LocalTime.of(9,0));
         date("3 gün sonra saat 09:00 toplantı planla",LocalDate.of(2026,12,23),LocalTime.of(9,0));
+        if(!ReminderTime.listRequested("Tüm hatırlatıcılarımı listele"))throw new AssertionError("list all alias");
+        if(!ReminderTime.listRequested("Bütün planlarımı göster"))throw new AssertionError("list plans alias");
+        if(!ReminderTime.requested("saat on iki toplantıyı hatırlatı"))throw new AssertionError("time-qualified clipped imperative");
+        eq(ReminderTime.parse("saat on iki toplantıyı hatırlatı",NOW).title,"toplantıyı");
         if(!ReminderTime.requested("saat on iki toplantıyı hatırla"))throw new AssertionError("time-qualified remind/remember inflection");
         date("saat on iki toplantıyı hatırla",NOW.toLocalDate(),LocalTime.NOON);
         eq(ReminderTime.parse("saat on iki toplantıyı hatırla",NOW).title,"toplantıyı");

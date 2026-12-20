@@ -657,7 +657,7 @@ public class MainActivity extends Activity {
     }
     private boolean handleReminder(String input,String command){
         String norm=VoiceText.normalized(command);
-        if(norm.matches("(?:hatirlatici[a-z]*|gorev[a-z]*|planlar[a-z]*) (?:goster|listele|oku)|hatirlaticilarim|gorevlerim|planlarim")){
+        if(ReminderTime.listRequested(command)){
             saveReminderDraft(null,false);finishTask(input,ReminderStore.list(this));return true;
         }
         if(pendingReminder!=null&&norm.matches("iptal|vazgec|(?:hatirlaticiyi|gorevi|plani) iptal(?: et| eder misin| edebilir misin)?")){saveReminderDraft(null,false);finishTask(input,"Hatırlatıcı isteği iptal edildi.");return true;}
