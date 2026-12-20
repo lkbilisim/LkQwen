@@ -40,23 +40,34 @@ final class NotificationInbox {
         Bundle e=notification.extras;
         String title=clip(e.getCharSequence(Notification.EXTRA_TITLE),140),body=clip(e.getCharSequence(Notification.EXTRA_BIG_TEXT),360);
         if(body.isEmpty())body=clip(e.getCharSequence(Notification.EXTRA_TEXT),360);
+        long arrival=sbn.getPostTime();
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            Notification.MessagingStyle style=Notification.MessagingStyle.extractMessagingStyleFromNotification(notification);
+            if(style!=null&&!style.getMessages().isEmpty()){
+                Notification.MessagingStyle.Message message=style.getMessages().get(style.getMessages().size()-1);
+                android.app.Person sender=message.getSenderPerson();
+                if(sender!=null&&sender.getName()!=null)title=clip(sender.getName(),140);
+                String content=clip(message.getText(),360);if(!content.isEmpty())body=content;
+                if(message.getTimestamp()>0)arrival=message.getTimestamp();
+            }
+        }
         if(title.isEmpty()&&body.isEmpty())return;
         // Never capture password or verification-code notifications in reports.
         String hay=(title+" "+body).toLowerCase(TR);
         if(hay.matches("(?s).*(?:doğrulama|onay kod|güvenlik kod|giriş kod|verification|security code|login code|one[- ]time|tek kullanımlık|\\botp\\b|\\b2fa\\b|\\bpin kod|şifreniz|parolanız|passcode).*"))return;
-        Entry v=new Entry();v.pkg=pkg;v.title=title;v.body=body;v.time=sbn.getPostTime();v.mail=isMail;
+        Entry v=new Entry();v.pkg=pkg;v.title=title;v.body=body;v.time=arrival;v.mail=isMail;
         try{PackageManager pm=c.getPackageManager();v.app=pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).toString();}catch(Exception ex){v.app=pkg;}
         entries.remove(sbn.getKey());entries.put(sbn.getKey(),v);
         while(entries.size()>MAX)entries.remove(entries.keySet().iterator().next());
     }
+    static synchronized void remove(String key){entries.remove(key);}
     static synchronized void clear(){entries.clear();}
     static final class Report{
         final String display;Report(String display){this.display=display;}
     }
     private static boolean providerMatches(String pkg,String provider){
-        if("gmail".equals(provider))return "com.google.android.gm".equals(pkg);
-        if("outlook".equals(provider))return "com.microsoft.office.outlook".equals(pkg);
-        return true;
+        if(provider==null||provider.isEmpty())return true;
+        InboxSources.App app=InboxSources.byPackage(pkg);return app!=null&&provider.equals(app.provider);
     }
     static synchronized Report report(Context c,boolean mail,boolean important,String provider){
         if(!granted(c))return new Report("Önce Android bildirim erişimini aç ve raporlanacak uygulamaları seç.");
@@ -71,9 +82,9 @@ final class NotificationInbox {
         });
         String title=mail?"E-posta bildirimleri":"Telefon bildirimleri";
         StringBuilder display=new StringBuilder(title+"\n");
-        display.append("Mevcut ve bu oturumda yakalanan seçili bildirimler; tam posta kutusu geçmişi değildir.\n");
+        display.append("Etkin seçili bildirimlerin önizlemeleri; gerçek okunmamış durumu veya tam gelen kutusu değildir.\n");
         if(important)display.append("Öncelik sırası, bildirimdeki açık aciliyet ve işlem ifadelerine göre belirlenir; önem garantisi değildir.\n");
-        if(list.isEmpty())return new Report(display+"Henüz raporlanabilir bildirim yok. Yeni bildirim geldiğinde burada görünür.");
+        if(list.isEmpty())return new Report(display+"Etkin raporlanabilir bildirim yok. Bu, okunmamış ileti olmadığı anlamına gelmez.");
         int count=Math.min(8,list.size());display.append(count).append(" bildirim gösteriliyor.\n");
         for(int i=0;i<count;i++){
             Entry x=list.get(i);String date=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT,TR).format(new Date(x.time));

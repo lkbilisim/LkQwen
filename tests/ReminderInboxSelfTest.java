@@ -1,0 +1,36 @@
+package com.lodoskent.lkqwen;
+import java.time.*;
+import java.util.*;
+public final class ReminderInboxSelfTest {
+    static final LocalDateTime NOW=LocalDateTime.of(2026,12,20,3,18);
+    static void eq(Object a,Object b){if(!Objects.equals(a,b))throw new AssertionError(a+" != "+b);}
+    static void date(String text, LocalDate d, LocalTime t){ReminderTime.Result r=ReminderTime.parse(text,NOW);if(r.error!=null)throw new AssertionError(text+": "+r.error);eq(r.date,d);eq(r.time,t);if(r.title.isEmpty())throw new AssertionError("title missing for "+text);}
+    static void route(String text,TaskIntent.Kind kind,String provider){TaskIntent i=TaskIntent.classify(text);eq(i.kind,kind);eq(i.provider,provider);}
+    public static void main(String[] args){
+        date("otuz aralık iki bin yirmi altıya hatırlatıcı o gün doğum günüm var",LocalDate.of(2026,12,30),null);
+        date("otuz on iki iki bin yirmi altı doğum günü hatırlatıcısı ekle",LocalDate.of(2026,12,30),null);
+        date("30.12.2026 saat 09:30 doğum günü hatırlatıcısı ekle",LocalDate.of(2026,12,30),LocalTime.of(9,30));
+        date("yarın sabah saat altıya ilaç hatırlatıcısı kur",LocalDate.of(2026,12,21),LocalTime.of(6,0));
+        date("10 dakika sonra su içmeyi hatırlat",NOW.toLocalDate(),LocalTime.of(3,28));
+        date("cumartesi saat 12:00 toplantı hatırlat",LocalDate.of(2026,12,26),LocalTime.NOON);
+        eq(ReminderTime.followUpTime("sabah dokuz"),LocalTime.of(9,0));
+        if(ReminderTime.parse("31 Şubat 2027 09:00 hatırlatıcı ekle",NOW).error==null)throw new AssertionError("invalid day");
+        if(ReminderTime.parse("28 Şubat 2026 hatırlatıcı ekle",NOW).error==null)throw new AssertionError("past date");
+        if(ReminderTime.parse("bugün saat 02:00 ilaç hatırlat",NOW).error==null)throw new AssertionError("past time");
+        route("WhatsApp'taki okunmamış mesajlarımı oku",TaskIntent.Kind.MESSAGES,"whatsapp");
+        route("Instagram mesajlarımı özetle",TaskIntent.Kind.MESSAGES,"instagram");
+        route("Telegram yeni mesajlarımı oku",TaskIntent.Kind.MESSAGES,"telegram");
+        route("Twitter mesajlarımı oku",TaskIntent.Kind.MESSAGES,"twitter");
+        route("Facebook mesajlarımı oku",TaskIntent.Kind.MESSAGES,"facebook");
+        route("Outlook okunmamış maillerimi oku",TaskIntent.Kind.MAIL,"outlook");
+        route("E-postalarımı ve mesajlarımı oku",TaskIntent.Kind.INBOX_ALL,"");
+        route("WhatsApp aç",TaskIntent.Kind.DEVICE,"");
+        route("WhatsApp mesajlarımı okuma",TaskIntent.Kind.CHAT,"");
+        List<InboxEvidence.Field> f=Arrays.asList(new InboxEvidence.Field("row","Okunmamış"),new InboxEvidence.Field("sender_name","Ayşe"),new InboxEvidence.Field("timestamp","09:30"),new InboxEvidence.Field("message_text","Toplantı yarın."));
+        String row=InboxEvidence.reportRow(f);
+        if(!row.contains("Ayşe")||!row.contains("09:30")||!row.contains("Toplantı"))throw new AssertionError(row);
+        eq(InboxEvidence.reportRow(Arrays.asList(new InboxEvidence.Field("sender_name","Ayşe"),new InboxEvidence.Field("message_text","Toplantı"))),"");
+        eq(InboxEvidence.reportRow(Arrays.asList(new InboxEvidence.Field("row","Okunmamış"),new InboxEvidence.Field("message_text","Doğrulama kodunuz 123456"))),"");
+        System.out.println("ReminderInbox: both screenshot dates, numeric/relative/weekday dates, strict rejection, routing and unread evidence passed");
+    }
+}

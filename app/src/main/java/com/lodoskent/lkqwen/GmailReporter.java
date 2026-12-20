@@ -91,13 +91,13 @@ final class GmailReporter {
         String disposition=p.getDisposition();if(Part.ATTACHMENT.equalsIgnoreCase(disposition)||p.getFileName()!=null)return "";
         if(p.isMimeType("text/plain")||p.isMimeType("text/html")){
             try(InputStream in=p.getInputStream()){
-                byte[] b=new byte[1536];int n=0,r;
+                byte[] b=new byte[8192];int n=0,r;
                 while(n<b.length&&(r=in.read(b,n,b.length-n))!=-1){check();n+=r;}
                 java.nio.charset.Charset charset=StandardCharsets.UTF_8;
                 try{String name=new javax.mail.internet.ContentType(p.getContentType()).getParameter("charset");if(name!=null)charset=java.nio.charset.Charset.forName(javax.mail.internet.MimeUtility.javaCharset(name));}catch(Exception ignored){}
                 String data=new String(b,0,n,charset);
                 if(p.isMimeType("text/html"))data=Html.fromHtml(data,Html.FROM_HTML_MODE_LEGACY).toString();
-                return clipped(data,240);
+                return InboxEvidence.sensitive(data)?"":clipped(data,1200);
             }
         }
         if(p.isMimeType("multipart/*")){
@@ -139,24 +139,23 @@ final class GmailReporter {
             folder=important?importantFolder(store):store.getFolder("INBOX");check();
             if(folder==null||!folder.exists())throw new IOException(important?"Gmail Önemli etiket klasörü bulunamadı. Gmail'deki Önemli etiketinin IMAP'te gösterildiğini kontrol et.":"Gmail gelen kutusu açılamadı.");
             folder.open(Folder.READ_ONLY);check();
-            int total=folder.getMessageCount();
-            if(total<=0)return new Report(important?"Gmail Önemli klasöründe ileti bulunamadı.":"Gmail gelen kutusunda ileti bulunamadı.");
-            // Bound bandwidth and report scope. Select unread messages ahead of read ones in the latest 30.
-            Message[] mail=folder.getMessages(Math.max(1,total-29),total);
-            FetchProfile fp=new FetchProfile();fp.add(FetchProfile.Item.ENVELOPE);fp.add(FetchProfile.Item.FLAGS);folder.fetch(mail,fp);
+            // IMAP searches the actual mailbox unread flag; no read messages substituted.
+            Message[] mail=folder.search(new javax.mail.search.FlagTerm(new Flags(Flags.Flag.SEEN),false));
+            check();
+            if(mail.length==0)return new Report(important?"Gmail Önemli klasöründe okunmamış ileti yok.":"Gmail gelen kutusunda okunmamış ileti yok.");
             List<Message> ordered=new ArrayList<>();
-            for(int i=mail.length-1;i>=0;i--)if(!mail[i].isSet(Flags.Flag.SEEN))ordered.add(mail[i]);
-            for(int i=mail.length-1;i>=0;i--)if(mail[i].isSet(Flags.Flag.SEEN))ordered.add(mail[i]);
+            for(int i=mail.length-1;i>=0&&ordered.size()<20;i--)ordered.add(mail[i]);
+            FetchProfile fp=new FetchProfile();fp.add(FetchProfile.Item.ENVELOPE);fp.add(FetchProfile.Item.FLAGS);folder.fetch(ordered.toArray(new Message[0]),fp);
             List<Entry> entries=new ArrayList<>();
             for(int i=0;i<Math.min(6,ordered.size());i++){
-                check();Message m=ordered.get(i);Entry e=new Entry();e.sender=sender(m);
+                check();Message m=ordered.get(i);if(m.isSet(Flags.Flag.SEEN))continue;Entry e=new Entry();e.sender=sender(m);
                 e.subject=clipped(m.getSubject(),130);if(e.subject.isEmpty())e.subject="(Konusuz)";
                 Date date=m.getReceivedDate();if(date==null)date=m.getSentDate();
                 e.date=date==null?"Tarih yok":DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT,TR).format(date);
                 e.unread=!m.isSet(Flags.Flag.SEEN);try{e.excerpt=textPart(m,0);}catch(Exception ignored){check();e.excerpt="";}
                 entries.add(e);
             }
-            StringBuilder display=new StringBuilder((important?"Gmail • Önemli e-postalar":"Gmail • Gelen kutusu")+"\nSon "+mail.length+" ileti tarandı; "+entries.size()+" ileti raporlandı. Okunmamış olanlar önce gösterilir.\n");
+            StringBuilder display=new StringBuilder((important?"Gmail • Önemli e-postalar":"Gmail • Gelen kutusu")+"\nSunucunun bulduğu "+mail.length+" okunmamış ileti; "+entries.size()+" yeni ileti raporlandı. Salt okunur, son iletilerin metin alıntıları.\n");
             int i=0;
             for(Entry e:entries){
                 i++;display.append("\n").append(i).append(". ").append(e.subject).append(e.unread?"  [Okunmadı]":"").append("\n").append(e.sender).append(" • ").append(e.date);

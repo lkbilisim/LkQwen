@@ -4,7 +4,7 @@ import java.util.regex.Pattern;
 
 /** Separate conversation from real device requests. Mail-reading intent is classified before free chat. */
 final class TaskIntent {
-    enum Kind { CHAT, DEVICE, MAIL, GMAIL_BOX, NOTIFICATIONS, CLARIFY_MAIL }
+    enum Kind { CHAT, DEVICE, MAIL, GMAIL_BOX, MESSAGES, INBOX_ALL, NOTIFICATIONS, CLARIFY_MAIL }
     final Kind kind;
     final boolean important,openGmail;
     final String provider;
@@ -22,15 +22,23 @@ final class TaskIntent {
         if(EXPLANATION.matcher(s).find())return result(Kind.CHAT);
         boolean mail=MAIL.matcher(s).find(),read=READING.matcher(s).find();
         boolean important=s.matches(".*\\b(?:onemli|acil|oncelikli)\\b.*");
-        String provider=s.matches(".*\\bgmail[a-z]*\\b.*")?"gmail":s.matches(".*\\boutlook[a-z]*\\b.*")?"outlook":"";
+        String provider=InboxSources.provider(s);
         // One known composite request: open Gmail and report its real contents, not an arbitrary compound tool chain.
         boolean openGmail="gmail".equals(provider)&&onlyOpenMailReport(s);
+        boolean message=s.matches(".*\\b(?:mesaj[a-z]*|sohbet[a-z]*|dm[a-z]*|ileti[a-z]*)\\b.*")||InboxSources.isMessageProvider(provider);
+        mail|=InboxSources.isMailProvider(provider);
+        boolean unread=s.matches(".*\\b(?:okunmamis|okunmadi|yeni)\\b.*");
+        if(read&&s.matches(".*\\bbildirim[a-z]*\\b.*"))return new TaskIntent(Kind.NOTIFICATIONS,important,false,provider);
+        if(read&&mail&&message&&provider.isEmpty())return new TaskIntent(Kind.INBOX_ALL,important,false,"");
+        if(read&&message&&!mail)return new TaskIntent(Kind.MESSAGES,important,false,provider);
+        if(read&&unread&&!mail&&!message&&s.matches(".*\\b(?:tum|butun|hepsi|okunmamis[a-z]*)\\b.*"))return new TaskIntent(Kind.INBOX_ALL,important,false,"");
         if(mail&&read){
             Kind kind="gmail".equals(provider)&&s.contains("posta kutu")?Kind.GMAIL_BOX:Kind.MAIL;
             return new TaskIntent(kind,important,openGmail,provider);
         }
         if(mail&&s.matches(".*\\b(?:bildirim[a-z]*|posta kutu[a-z]*|maillerim[a-z]*|epostalarim[a-z]*|e postal[eai][a-z]*)\\b.*")&&!s.matches(".*\\bac\\b.*"))return result(Kind.CLARIFY_MAIL);
         if(s.matches(".*\\bbildirim[a-z]*\\b.*")&&read)return new TaskIntent(Kind.NOTIFICATIONS,important,false,"");
+        if(ReminderTime.requested(input))return result(Kind.DEVICE);
         if(ActionRouter.isInstruction(input)||(DEVICE.matcher(s).find()&&DEVICE_VERB.matcher(s).find()))return result(Kind.DEVICE);
         return result(Kind.CHAT);
     }

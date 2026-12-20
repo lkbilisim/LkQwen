@@ -171,9 +171,10 @@ jobs:
       - name: Test local command routing
         run: |
           mkdir -p "$RUNNER_TEMP/lkqwen-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java app/src/main/java/com/lodoskent/lkqwen/WakeTokens.java app/src/main/java/com/lodoskent/lkqwen/TaskIntent.java app/src/main/java/com/lodoskent/lkqwen/ReportPriority.java tests/WakeTokensSelfTest.java tests/TaskIntentSelfTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java app/src/main/java/com/lodoskent/lkqwen/WakeTokens.java app/src/main/java/com/lodoskent/lkqwen/TaskIntent.java app/src/main/java/com/lodoskent/lkqwen/ReportPriority.java tests/WakeTokensSelfTest.java tests/TaskIntentSelfTest.java app/src/main/java/com/lodoskent/lkqwen/ReminderTime.java app/src/main/java/com/lodoskent/lkqwen/InboxSources.java app/src/main/java/com/lodoskent/lkqwen/InboxEvidence.java tests/ReminderInboxSelfTest.java
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.WakeTokensSelfTest app/src/main/assets/seda/tokens.txt
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.TaskIntentSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ReminderInboxSelfTest
           python3 tests/check_voice_architecture.py
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ActionRouterSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.VoiceTextSelfTest
@@ -216,7 +217,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-0.9.2-ultron-wake-preview.apk
+          cp "$APK" dist/MehirAI-0.9.3-inbox-reminder-preview.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -235,10 +236,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.9.2-ultron-wake-preview
+          TAG=v0.9.3-inbox-reminder-preview
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-0.9.2-ultron-wake-preview.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-0.9.3-inbox-reminder-preview.apk dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" dist/MehirAI-0.9.2-ultron-wake-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.2 · OpenUltron Android Preview" --notes "Pinned OpenUltron source integration, actual upstream Python agent and tool executor, native local model and Android command adapter. Build, contract tests, actual Q6 Linux CPU tool-call tests and APK source inclusion checks passed. Replaced homemade wake templates and Vosk/Whisper with pinned full Turkish Seda v0.2 and native sherpa-onnx keyword/ASR decoders. Four-speaker synthetic wake, twelve negative and three synthetic command-word tests passed; c8 standby and c32 plus upstream RNN LM use the same pretrained transducer in different modes. Real phone microphone and performance tests remain pending." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.9.3-inbox-reminder-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.3 · Inbox & Reminder Preview" --notes "Preserves 0.9.2 native voice and OpenUltron model. Strict Turkish reminder date/time parser, real Android AlarmManager notifications, scoped unread inbox screen reader, read-only Gmail IMAP unread query, configurable Microsoft Graph delegated Mail.Read connector. Inbox screen coverage depends on exposed accessibility nodes; actual device/account testing pending. CI regression, voice, live Q6, build, lint and signature gates." --prerelease
           fi
 

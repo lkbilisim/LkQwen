@@ -76,3 +76,12 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
 - Mevcut zekâ modeli, OpenUltron entegrasyonu, arayüz ve telefon araçları
   korunmuştur. Gerçek telefon mikrofonu/HyperOS arka plan kullanımı ve
   gerçek konuşma doğruluğu ayrıca sınanmalıdır.
+
+## 0.9.3 — Gelen kutuları ve hatırlatıcılar
+- 0.9.2 ses/uyandırma/yerel model motorları, OpenUltron kodu ve görsel tasarım korunur.
+- Türkçe tarih/saat ayrıştırıcısı gerçek Android AlarmManager kullanır. İki ekran görüntüsündeki 'otuz aralık iki bin yirmi altıya' ve 'otuz on iki iki bin yirmi altı' 30 Aralık 2026 çıkar; saat eksikse sorulur. Geçmiş/geçersiz tarih reddedilir. Bildirim ve kesin alarm izni yoksa planlandığı söylenmez. Yerel kayıt yeniden başlatma sırasında tekrar kurulur.
+- Gmail IMAP READ_ONLY / PEEK ile sunucu unread (SEEN=false) araması yapar. Okunmuş iletiler yerine geçirilmez; gönderen, tarih ve sınırlı metin içeriği verilir. Kullanıcı bir kez kendi hesap bağlantısını kurar.
+- Outlook gerçek Microsoft Graph GET /me/mailFolders/inbox/messages, isRead=false ve delegated Mail.Read (offline_access) kullanır. Kullanıcı kendi public-client Entra uygulama kimliğini girer ve resmi Microsoft sayfasında onaylar. Client secret / parola istenmez, yenileme anahtarı AndroidKeyStore ile şifrelenir. Gerçek hesap bağlantısı cihazda test edilmelidir.
+- Seçili kurulu haberleşme uygulamalarında AccessibilityService sadece açık komut sırasında görünür gelen kutusu satırlarını sınırlı sayfada okur. Yalnız görünen açık okunmamış işareti raporlanır; gönderen/zaman ayrı olarak doğrulanamıyorsa bu belirtilir. Uygulamanın ekran arayüzü değişebilir; tam mesaj gövdesi, bütün gönderiler veya tam geçmiş garantisi yoktur. Mesajı açma/gönderme/silme/okundu işaretleme yapılmaz. Ekran kaydı veya arka planda veri toplama yok; parola alanları ve doğrulama kodları raporlanmaz. Kullanıcı Android'de tek seferlik erişim verir ve uygulamaları bizzat seçer.
+- Bildirim raporu ayrı araçtır; etkin bildirimler okunmamış iletiler olarak belirtilmez. Kaldırılan bildirimler önizleme listesinden kaldırılır.
+- Testler: iki ekran görüntüsü için tarih regresyonu, saat/tarih/relative/hafta günü, geçersiz/geçmiş zaman, mesajlaşma yönlendirmesi ve unread alanı kanıtı. Cihaz ve gerçek sağlayıcı hesabı testi gereklidir.
