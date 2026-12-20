@@ -127,12 +127,11 @@ public final class VoiceService extends Service {
                 continue;
             }
             double sum=0;for(int j=0;j<n;j++){double v=frame[j];sum+=v*v;}double rms=Math.sqrt(sum/n);
-            double threshold=Math.max(220,Math.min(2600,noiseFloor*2.6+75));
-            if(playing&&!echoCancel)threshold=Math.max(480,threshold*1.5);
+            double threshold=VoiceCapturePolicy.threshold(noiseFloor,began,playing,echoCancel);
             boolean voice=rms>threshold;
             if(!began&&!voice&&!playing)noiseFloor=.985*noiseFloor+.015*rms;
             if(!began){
-                pre.add(Arrays.copyOf(frame,n));while(pre.size()>18)pre.removeFirst();
+                pre.add(Arrays.copyOf(frame,n));while(pre.size()>VoiceCapturePolicy.PRE_ROLL)pre.removeFirst();
                 voiced=voice?voiced+1:0;
                 if(voiced>=(playing?7:3)){
                     began=true;overlap=playing;spoken=playing?speech.spoken():"";
@@ -149,7 +148,7 @@ public final class VoiceService extends Service {
                         speech.stop();cut=true;status("Seni dinliyorum...");
                     }
                 }
-                int endpoint=35;int cap=1250;
+                int endpoint=VoiceCapturePolicy.quietFrames(speechFrames);int cap=1250;
                 if((quiet>=endpoint&&frames>=10)||frames>=cap){
                     if(out.size()<RATE/2||speechFrames<8)return null;
                     return new Capture(out.toByteArray(),overlap,spoken);

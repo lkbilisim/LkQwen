@@ -13,6 +13,17 @@ HOURS = ("bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz
 HOUR_DATIVE = ("bire", "ikiye", "üçe", "dörde", "beşe", "altıya", "yediye", "sekize", "dokuza", "ona", "on bire", "on ikiye")
 CLOCK_PHRASES = tuple(f"{context} {hour}" for context in ("saat", "sabah", "akşam", "gece") for hour in HOURS + HOUR_DATIVE)
 
+# Bias ordinary Turkish command endings and app actions without rewriting the transcript.
+ACTION_PHRASES = tuple(f"{obj} {verb}" for obj in ("alarm", "alarmı", "zamanlayıcı", "zamanlayıcıyı")
+                       for verb in ("kur", "kapat", "iptal et", "göster")) + tuple(
+    f"{obj} {verb}" for obj in ("hatırlatıcı", "hatırlatıcıyı", "görev", "görevi", "plan", "planı")
+    for verb in ("ekle", "iptal et", "listele")) + tuple(
+    f"{obj} {verb}" for obj in ("mesajları", "mesajlarımı", "e posta", "e postaları", "e postalarımı",
+                                "gelen kutusunu", "okunmamış mesajları", "okunmamış mailleri")
+    for verb in ("oku", "özetle", "raporla")) + tuple(
+    f"{app} {action}" for app in ("gmail", "outlook", "whatsapp", "telegram", "instagram", "facebook")
+    for action in ("aç", "mesajları oku", "gelen kutusunu oku"))
+
 def generate(tokens, output):
     vocab={s.rsplit(" ",1)[0] for s in Path(tokens).read_text().splitlines() if " " in s}
     @functools.lru_cache(None)
@@ -25,7 +36,7 @@ def generate(tokens, output):
                 for rest in seg(target[i:]): out.append((t,)+rest)
         return sorted(out,key=lambda x:(len(x),x))[:2]
     rows=[]
-    for word in WORDS + CLOCK_PHRASES:
+    for word in WORDS + CLOCK_PHRASES + ACTION_PHRASES:
         for row in seg("▁"+word.replace(" ","▁")): rows.append(" ".join(row))
     Path(output).write_text("\n".join(dict.fromkeys(rows))+"\n")
     print("Native assistant vocabulary:",len(rows),"BPE entries",flush=True)

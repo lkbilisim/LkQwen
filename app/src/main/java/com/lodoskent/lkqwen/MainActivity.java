@@ -74,6 +74,10 @@ public class MainActivity extends Activity {
     private boolean busy;
     private ReminderTime.Result pendingReminder;
     private boolean pendingReminderPermission,wakeRestoreAttempted;
+    private boolean activityResumed,inboxWaitingSettings;
+    private String pendingInboxOriginal;
+    private TaskIntent pendingInboxRequest;
+    private long pendingInboxDeadline;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -319,31 +323,17 @@ public class MainActivity extends Activity {
         detailRow(v,"mic","Sesli sohbeti bitir","Dinleme oturumunu kapat; uyandırma açıksa beklemeye dön",()->endVoiceSession());
         detailRow(v,"mic","Sesli sohbet başlat","Yerel konuşma tanıma ve doğal ses",()->{showPage(0);startMic();});
         detailRow(v,"gear","Bildirim erişimi","Android'de bir kez bildirim erişimine izin ver",()->openNotificationAccess());
-        detailRow(v,"attachment","Gelen kutusu erişimi","Seçilen uygulamalara yalnız isteğinde salt okunur erişim",()->chooseInboxApps());
-        detailRow(v,"gear","Gelen kutusu Android izni","Erişilebilirlik hizmetini yönet",()->openInboxAccess());
+        detailRow(v,"attachment","Telefonumdaki hesaplar ve uygulamalar","Açık Gmail, Outlook ve mesajlaşma oturumlarını kullan",()->chooseInboxApps());
+        detailRow(v,"gear","Uygulama erişim izni","Bir kez Android erişimi ver · ayrı hesap girişi yok",()->openInboxAccess());
         detailRow(v,"clock","Hatırlatıcı izinleri","Bildirim ve kesin alarm izinlerini yönet",()->requestReminderPermissions());
-        detailRow(v,"attachment","Posta uygulamalarını seç","Gmail, Outlook ve diğer mevcut posta uygulamaları",()->chooseNotificationApps(true));
+        detailRow(v,"attachment","Posta bildirimleri","Bildirim raporuna dahil edilen posta uygulamaları",()->chooseNotificationApps(true));
         detailRow(v,"apps","Bildirim uygulamalarını seç","Raporlamaya dahil edilecek diğer uygulamalar",()->chooseNotificationApps(false));
         detailRow(v,"trash","Bildirim hafızasını temizle","Yakalanan geçmişi sil; etkin bildirimler tekrar okunabilir",()->{NotificationInbox.clear();Toast.makeText(this,"Bildirim hafızası temizlendi.",Toast.LENGTH_SHORT).show();});
         detailRow(v,"download","Modeli indir","Dengeli / yüksek kalite · yerel yapay zekâ",()->{showPage(0);confirmDownload();});
         detailRow(v,"layers","Model seç / geri yükle","Mevcut model dosyanı seç; adı değişmiş olabilir",()->{showPage(0);pickModel();});
         detailRow(v,"download","Kalıcı model yedeği","Modeli uygulama dışındaki paylaşılan depolamaya kaydet",()->backupModel());
         detailRow(v,"phone","Eşimi tanımla","Rehberinden bir kez seçim yap",()->phone.configureSpouse(false,result->Toast.makeText(this,result,Toast.LENGTH_LONG).show()));
-        detailRow(v,"attachment","Gmail posta kutusu (isteğe bağlı)","Salt okunur IMAP bağlantısı · gerçek okunmamış postalar",()->openGmailSetup(false,false));
-        detailRow(v,"attachment","Outlook posta kutusu (isteğe bağlı)","Microsoft Graph salt okunur bağlantı · uygulama kimliği gerekir",()->openOutlookSetup());
-        detailRow(v,"trash","Outlook bağlantısını kaldır","Yerel Microsoft bağlantı anahtarını sil",()->new AlertDialog.Builder(this).setTitle("Outlook bağlantısı")
-            .setMessage("Bu cihazdaki Microsoft bağlantısı silinsin mi?").setNegativeButton("Vazgeç",null).setPositiveButton("Kaldır",(d,w)->begin("Outlook bağlantısı kaldırılıyor...",()->{
-                try{outlook.disconnect();ui(()->{idle();Toast.makeText(this,"Outlook bağlantısı kaldırıldı.",Toast.LENGTH_SHORT).show();});}
-                catch(Exception ex){ui(()->{idle();Toast.makeText(this,"Outlook bağlantısı silinemedi.",Toast.LENGTH_SHORT).show();});}
-            })).show());
-        detailRow(v,"trash","Gmail bağlantısını kaldır","Bu cihazdaki bağlantı bilgilerini sil",()->new AlertDialog.Builder(this).setTitle("Gmail bağlantısı")
-            .setMessage("Yerel bağlantı bilgileri silinsin mi? Google hesabından uygulama şifresini ayrıca iptal edebilirsin.")
-            .setNegativeButton("Vazgeç",null).setPositiveButton("Kaldır",(dialog,w)->{
-                begin("Gmail bağlantısı kaldırılıyor...",()->{
-                    try{gmail.disconnect();ui(()->{idle();Toast.makeText(this,"Gmail bağlantısı kaldırıldı.",Toast.LENGTH_SHORT).show();});}
-                    catch(Exception ex){ui(()->{idle();Toast.makeText(this,"Bağlantı bilgileri silinirken hata oluştu.",Toast.LENGTH_SHORT).show();});}
-                });
-            }).show());
+        detailRow(v,"attachment","Gelişmiş posta bağlantıları","İsteğe bağlı sunucu erişimi · varsayılan kapalı",()->openAdvancedMail());
         detailRow(v,"mic","Sesli komut","Açık: mikrofonla sürekli sohbet. Kapalı: tek seferlik dikte.",()->{
             boolean old=getPreferences(0).getBoolean("voice_auto",true);
             getPreferences(0).edit().putBoolean("voice_auto",!old).apply();
@@ -517,6 +507,41 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Raporlanacak "+chosen.size()+" uygulama kaydedildi.",Toast.LENGTH_SHORT).show();
             }).show();
     }
+    private boolean serverMailOptedIn(){return getPreferences(0).getBoolean("mail_server_opt_in",false);}
+    private void openAdvancedMail(){
+        boolean enabled=serverMailOptedIn();
+        String[] choices={enabled?"Sunucu erişimini kapat":"Sunucu erişimini aç","Gmail sunucu bağlantısı","Outlook sunucu bağlantısı","Gmail bağlantısını kaldır","Outlook bağlantısını kaldır"};
+        new AlertDialog.Builder(this).setTitle("İsteğe bağlı sunucu erişimi")
+            .setItems(choices,(d,i)->{
+                if(i==0){
+                    if(enabled){getPreferences(0).edit().putBoolean("mail_server_opt_in",false).apply();Toast.makeText(this,"Telefon oturumları kullanılacak.",Toast.LENGTH_SHORT).show();}
+                    else confirmServerMail(null);
+                }else if(i==1||i==2){
+                    Runnable setup=i==1?()->openGmailSetup(false,false):()->openOutlookSetup();
+                    if(serverMailOptedIn())setup.run();else confirmServerMail(setup);
+                }else disconnectMail(i==3);
+            }).setNegativeButton("Kapat",null)
+            .setNeutralButton("Bilgi",(d,w)->new AlertDialog.Builder(this).setTitle("Hesap girişi gerekli değil")
+                .setMessage("Normal okuma telefonundaki açık oturumları kullanır. Bu gelişmiş seçenek yalnız doğrudan posta sunucusu bağlantısı isteyenler içindir; ayrı hesap yetkilendirmesi gerektirir. Açmadığın sürece sunucu bağlantısı kullanılmaz.")
+                .setPositiveButton("Tamam",null).show()).show();
+    }
+    private void confirmServerMail(Runnable after){
+        new AlertDialog.Builder(this).setTitle("İsteğe bağlı sunucu erişimi")
+            .setMessage("Doğrudan posta sunucusuna erişimi etkinleştirmek istiyor musun? Bu seçenek ayrı hesap yetkilendirmesi gerektirir. Normal Mehir AI kullanımı için gerekli değildir.")
+            .setNegativeButton("Vazgeç",null).setPositiveButton("Etkinleştir",(d,w)->{
+                getPreferences(0).edit().putBoolean("mail_server_opt_in",true).apply();
+                if(after!=null)after.run();
+            }).show();
+    }
+    private void disconnectMail(boolean google){
+        String name=google?"Gmail":"Outlook";
+        new AlertDialog.Builder(this).setTitle(name+" sunucu bağlantısı")
+            .setMessage("Yalnız Mehir AI içindeki ayrı sunucu bağlantısı silinsin mi? Telefonundaki uygulamanın oturumuna dokunulmaz.")
+            .setNegativeButton("Vazgeç",null).setPositiveButton("Kaldır",(d,w)->begin(name+" bağlantısı kaldırılıyor...",()->{
+                try{if(google)gmail.disconnect();else outlook.disconnect();ui(()->{idle();Toast.makeText(this,name+" bağlantısı kaldırıldı.",Toast.LENGTH_SHORT).show();});}
+                catch(Exception ex){ui(()->{idle();Toast.makeText(this,name+" bağlantısı silinemedi.",Toast.LENGTH_SHORT).show();});}
+            })).show();
+    }
     private void openOutlookSetup(){
         LinearLayout box=column();pad(box,18,8,18,8);
         box.addView(label("Microsoft Entra'da kişisel/iş hesaplarına izin veren bir public client uygulaması kaydet ve Microsoft Graph Mail.Read (delegated) yetkisini ekle. Uygulama (istemci) kimliğini gir. Parola veya istemci sırrı girme. Microsoft sayfasında hesabına kendin giriş yapacaksın.",14,Skin.WHITE,false));
@@ -548,56 +573,81 @@ public class MainActivity extends Activity {
             });
         }));dialog.show();
     }
-    private void openInboxAccess(){
-        new AlertDialog.Builder(this).setTitle("Gelen kutusu okuyucusu")
-            .setMessage("Seçtiğin uygulamalar yalnız açık okuma veya mesaj yazma isteğinde açılır. Gelen kutusu taraması salt okunurdur; belirli bir sohbeti açıp okuma komutu o uygulamada iletiyi okundu işaretleyebilir. Mesaj yazma sırasında alıcı ve metin doğrulanır; sadece açık gönder komutunda, doğrulanabilen gönder düğmesi kullanılabilir. Parola alanları okunmaz. Bu izin Android tarafından bir kez verilmelidir; istediğin zaman kapatabilirsin.")
-            .setNegativeButton("Vazgeç",null).setPositiveButton("Android ayarlarını aç",(d,w)->{
-                try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(RuntimeException ex){Toast.makeText(this,"Erişilebilirlik ayarı açılamadı.",Toast.LENGTH_SHORT).show();}
-            }).show();
+    private void openInboxAccess(){openInboxAccess(false);}
+    private void openInboxAccess(boolean forPending){
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Telefon uygulamalarına erişim")
+            .setMessage("Gmail, Outlook ve mesajlaşma uygulamalarında mevcut telefon oturumun kullanılır; Mehir AI için tekrar hesap girişi gerekmez. Yalnız seçtiğin uygulamalara, açık okuma veya yazma isteğinde erişilir. Gelen kutusu taraması salt okunurdur. Belirli bir iletiyi açmak onu okundu işaretleyebilir. Parola alanları okunmaz. Android bu izni bir kez vermeni ister; istediğin zaman kapatabilirsin.")
+            .setNegativeButton("Vazgeç",(d,w)->{if(forPending)clearPendingInbox();}).setPositiveButton("Android ayarlarını aç",(d,w)->{
+                inboxWaitingSettings=forPending;
+                try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}
+                catch(RuntimeException ex){if(forPending)clearPendingInbox();Toast.makeText(this,"Erişilebilirlik ayarı açılamadı.",Toast.LENGTH_SHORT).show();}
+            }).create();
+        dialog.setOnCancelListener(d->{if(forPending)clearPendingInbox();});dialog.show();
     }
-    private void chooseInboxApps(){
+    private void chooseInboxApps(){chooseInboxApps(null);}
+    private void chooseInboxApps(Runnable after){
         Set<String> selected=InboxReaderService.selected(this);
         ArrayList<InboxSources.App> installed=new ArrayList<>();
         for(InboxSources.App a:InboxSources.APPS)if(getPackageManager().getLaunchIntentForPackage(a.pkg)!=null)installed.add(a);
         if(installed.isEmpty()){Toast.makeText(this,"Desteklenen ve açılabilir uygulama bulunamadı.",Toast.LENGTH_SHORT).show();return;}
         String[] names=new String[installed.size()];boolean[] checked=new boolean[names.length];
         for(int i=0;i<names.length;i++){names[i]=installed.get(i).label;checked[i]=!InboxReaderService.configured(this)||selected.contains(installed.get(i).pkg);}
-        new AlertDialog.Builder(this).setTitle("Gelen kutusu okunacak uygulamalar").setMultiChoiceItems(names,checked,(d,i,v)->checked[i]=v)
+        new AlertDialog.Builder(this).setTitle("Telefonumdaki uygulamalar · hesap girişi yok").setMultiChoiceItems(names,checked,(d,i,v)->checked[i]=v)
             .setNegativeButton("Vazgeç",null).setPositiveButton("Kaydet",(d,w)->{
                 Set<String> apps=new HashSet<>();for(int i=0;i<checked.length;i++)if(checked[i])apps.add(installed.get(i).pkg);
                 InboxReaderService.configure(this,apps);
-                if(!apps.isEmpty()&&!InboxReaderService.connected())openInboxAccess();
+                if(after!=null)after.run();
+                else if(!apps.isEmpty()&&!InboxReaderService.connected())openInboxAccess();
                 else Toast.makeText(this,apps.size()+" uygulama seçildi.",Toast.LENGTH_SHORT).show();
             }).show();
     }
-    private boolean hasSelectedInbox(String provider){
-        if(!InboxReaderService.connected())return false;
+    private boolean selectedInboxMatches(TaskIntent request){
         for(String pkg:InboxReaderService.selected(this)){
             InboxSources.App a=InboxSources.byPackage(pkg);
-            if(a!=null&&a.provider.equals(provider)&&getPackageManager().getLaunchIntentForPackage(pkg)!=null)return true;
+            if(a!=null&&MailAccessPolicy.matches(request,a)&&getPackageManager().getLaunchIntentForPackage(pkg)!=null)return true;
         }
         return false;
+    }
+    private void clearPendingInbox(){
+        pendingInboxRequest=null;pendingInboxOriginal=null;pendingInboxDeadline=0;inboxWaitingSettings=false;
+    }
+    private void queueInbox(String original,TaskIntent request){
+        if(!selectedInboxMatches(request)){Toast.makeText(this,"Bu isteğe uygun uygulama seçilmedi. Hiçbir ileti okunmadı.",Toast.LENGTH_LONG).show();return;}
+        pendingInboxOriginal=original;pendingInboxRequest=request;
+        pendingInboxDeadline=android.os.SystemClock.elapsedRealtime()+120000;
+        if(InboxReaderService.connected())resumeInboxRequest(0);
+        else openInboxAccess(true);
+    }
+    private void resumeInboxRequest(int retry){
+        if(pendingInboxRequest==null||!activityResumed||closed)return;
+        if(android.os.SystemClock.elapsedRealtime()>pendingInboxDeadline||busy||!selectedInboxMatches(pendingInboxRequest)){clearPendingInbox();return;}
+        if(!InboxReaderService.connected()){
+            if(retry<8){getWindow().getDecorView().postDelayed(()->resumeInboxRequest(retry+1),300);return;}
+            clearPendingInbox();Toast.makeText(this,"Android erişimi verilmedi veya hizmet bağlanmadı. Hiçbir ileti okunmadı.",Toast.LENGTH_LONG).show();return;
+        }
+        String original=pendingInboxOriginal;TaskIntent request=pendingInboxRequest;
+        clearPendingInbox();reportInbox(original,request);
     }
     private void reportInbox(String original,TaskIntent request){
         boolean mail=request.kind==TaskIntent.Kind.MAIL||request.kind==TaskIntent.Kind.GMAIL_BOX;
         boolean all=request.kind==TaskIntent.Kind.INBOX_ALL;
-        boolean useGmail=(mail||all)&&gmail.configured()&&request.acceptsProvider("gmail")&&(request.kind==TaskIntent.Kind.GMAIL_BOX||!hasSelectedInbox("gmail"));
-        boolean useOutlook=(mail||all)&&outlook.configured()&&request.acceptsProvider("outlook")&&!hasSelectedInbox("outlook");
+        boolean useGmail=(mail||all)&&MailAccessPolicy.useServer(serverMailOptedIn(),gmail.configured(),request.acceptsProvider("gmail"));
+        boolean useOutlook=(mail||all)&&MailAccessPolicy.useServer(serverMailOptedIn(),outlook.configured(),request.acceptsProvider("outlook"));
         if(useGmail&&"gmail".equals(request.provider)){reportGmail(original,request.important,request.openGmail);return;}
         ArrayList<String> packages=new ArrayList<>();
         Set<String> selected=InboxReaderService.selected(this);
         ArrayList<String> omitted=new ArrayList<>();
         for(InboxSources.App a:InboxSources.APPS){
-            if(!all&&a.mail!=mail)continue;
-            if(!request.acceptsProvider(a.provider))continue;
+            if(!MailAccessPolicy.matches(request,a))continue;
             if(useGmail&&"gmail".equals(a.provider)||useOutlook&&"outlook".equals(a.provider))continue;
             if(getPackageManager().getLaunchIntentForPackage(a.pkg)==null)continue;
             if(selected.contains(a.pkg))packages.add(a.pkg);else omitted.add(a.label);
         }
         if(!useGmail&&!useOutlook&&(packages.isEmpty()||!InboxReaderService.connected())){
             String message=packages.isEmpty()?"Gelen kutusu için henüz bu isteğe uygun uygulama seçilmemiş.":"Android gelen kutusu erişim hizmeti henüz açık değil.";
-            finishTask(original,message+" Gerçek okunmamış ileti taranmadı. Seçim ve izin sonrası tekrar söyle.");
-            if(packages.isEmpty())chooseInboxApps();else openInboxAccess();return;
+            if(packages.isEmpty()&&omitted.isEmpty()){finishTask(original,"Bu isteğe uygun kurulu ve desteklenen uygulama bulunamadı. Hiçbir ileti okunmadı.");return;}
+            finishTask(original,message+" Ayrı hesap girişi gerekmez. Uygulama seçimi ve Android erişimi tamamlanınca bu isteğin devam edecek.");
+            if(packages.isEmpty())chooseInboxApps(()->queueInbox(original,request));else queueInbox(original,request);return;
         }
         showPage(0);setBusy(true);canceled=false;status.setText(R.string.inbox_reading);
         String omittedText=omitted.isEmpty()?"":"\nİzin verilmediği için taranmayan kurulu uygulamalar: "+String.join(", ",omitted)+".";
@@ -1089,6 +1139,7 @@ public class MainActivity extends Activity {
     private void sendMessage() {
         String input=prompt.getText().toString().trim();
         if(input.isEmpty()||busy)return;
+        clearPendingInbox();
         if(input.length()>3000){ status.setText(R.string.message_too_long);return; }
         String addressed=removeAddress(input);
         boolean task=addressed.toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).startsWith("görev:");
@@ -1221,15 +1272,15 @@ public class MainActivity extends Activity {
     }
     private String tail(File f){try(RandomAccessFile r=new RandomAccessFile(f,"r")){int n=(int)Math.min(r.length(),700);byte[] b=new byte[n];r.seek(r.length()-n);r.readFully(b);return new String(b,StandardCharsets.UTF_8);}catch(Exception e){return "";}}
     private synchronized void stopEngine(){Process p=engine;engine=null;if(p!=null)p.destroyForcibly();}
-    private void cancel(){canceled=true;if(assistant!=null)assistant.stopSpeech();if(gmail!=null)gmail.cancel();if(outlook!=null)outlook.cancel();InboxReaderService.cancel();HttpURLConnection c=active;if(c!=null)c.disconnect();stopEngine();}
-    @Override protected void onResume(){super.onResume();VoiceBridge.attach(this::receiveVoice,this::updateVoiceState,()->{if(busy)cancel();if(assistant!=null)assistant.stopSpeech();});MehirNotificationListener.refresh();ReminderStore.restore(this);resumeReminderDraft();
+    private void cancel(){clearPendingInbox();canceled=true;if(assistant!=null)assistant.stopSpeech();if(gmail!=null)gmail.cancel();if(outlook!=null)outlook.cancel();InboxReaderService.cancel();HttpURLConnection c=active;if(c!=null)c.disconnect();stopEngine();}
+    @Override protected void onResume(){super.onResume();activityResumed=true;VoiceBridge.attach(this::receiveVoice,this::updateVoiceState,()->{if(busy)cancel();if(assistant!=null)assistant.stopSpeech();});MehirNotificationListener.refresh();ReminderStore.restore(this);resumeReminderDraft();if(inboxWaitingSettings)resumeInboxRequest(0);
         if(!wakeRestoreAttempted&&!VoiceService.running&&VoiceLifecyclePolicy.restore(getPreferences(0).getBoolean("wake_enabled",false),hasPermission(android.Manifest.permission.RECORD_AUDIO),getPreferences(0).getBoolean("neural_terms_seen",false))){
             wakeRestoreAttempted=true;
             try{VoiceService.request(this,VoiceService.START);}catch(RuntimeException ex){updateVoiceState("Android mikrofon hizmetini yeniden başlatamadı.");}
         }
         if(!busy&&!setupShown&&!getPreferences(0).getBoolean("setup6_seen",false)){setupShown=true;getPreferences(0).edit().putBoolean("setup6_seen",true).apply();new AlertDialog.Builder(this).setTitle(assistantName+" · İlk kurulum").setMessage("Mikrofon, rehber ve diğer telefon erişimlerini isteğine göre tek seferde yapılandır. Uyandırma motorunu istersen ayrıca aç.").setNegativeButton("Daha sonra",null).setPositiveButton("Ayarla",(d,w)->setupPermissions()).show();}
         else if(!busy&&!getPreferences(0).getBoolean("neural_terms_seen",false)&&!setupShown){setupShown=true;voiceLicense(null);}}
-    @Override protected void onPause(){VoiceBridge.detach();super.onPause();}
+    @Override protected void onPause(){activityResumed=false;VoiceBridge.detach();super.onPause();}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(!busy)showPage(0);}
     @Override protected void onStop(){super.onStop();if(!busy)stopEngine();}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&!busy)stopEngine();}

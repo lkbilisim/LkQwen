@@ -21,6 +21,7 @@ phrases={
  "neg8":"Mehir, bana yardım et.", "neg9":"Selam Nehir.",
  "cmd1":"Sabah yediye alarm kur.", "cmd2":"İsmail'i ara.", "cmd3":"Instagram uygulamasını aç.",
  "cmd4":"Akşam sekize alarm kur.", "cmd5":"Saat on iki toplantıyı hatırlat.", "cmd6":"Hediye al.",
+ "cmd7":"Gmail gelen kutusunu oku.", "cmd8":"Sabah altı alarmını kapat.",
 }
 for idx,(key,phrase) in enumerate(phrases.items()):
     sid=idx%4
@@ -107,7 +108,7 @@ for name in ("seda-v0.2",):
         kw.write_text("\n".join(" ".join(s)+" @wake" for s in seg)+"\n")
         import unicodedata, gc
         def norm(t):return "".join(ch for ch in unicodedata.normalize("NFD",t.casefold()) if unicodedata.category(ch)!="Mn").replace("ı","i")
-        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"],"cmd4":["sekiz","alarm","kur"],"cmd5":["on iki","toplanti","hatirla"],"cmd6":["hediye","al"]}
+        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"],"cmd4":["sekiz","alarm","kur"],"cmd5":["on iki","toplanti","hatirla"],"cmd6":["hediye","al"],"cmd7":["gmail","gelen","kutu","oku"],"cmd8":["alti","alarm","kapat"]}
         hotwords=root/"assistant-hotwords.txt"
         generate(tokens,hotwords)
         configurations=[]
@@ -119,11 +120,11 @@ for name in ("seda-v0.2",):
                 args={}
                 if lm_scale:
                     args={"lm":hf_hub_download(repo_id="atasoglu/"+name,filename="lm/rnnlm.int8.onnx",revision=sha),"lm_scale":lm_scale}
-                rec=sherpa_onnx.OnlineRecognizer.from_transducer(tokens=tokens,encoder=e,decoder=d,joiner=j,num_threads=2,sample_rate=16000,feature_dim=80,decoding_method="modified_beam_search",max_active_paths=8,model_type="zipformer2",hotwords_file=str(hotwords),hotwords_score=2.0,**args)
+                rec=sherpa_onnx.OnlineRecognizer.from_transducer(tokens=tokens,encoder=e,decoder=d,joiner=j,num_threads=2,sample_rate=16000,feature_dim=80,decoding_method="modified_beam_search",max_active_paths=12,model_type="zipformer2",hotwords_file=str(hotwords),hotwords_score=2.0,**args)
                 results_asr={}
                 for key in wordsets:
                     a,sr=samples(audio/(key+".wav"))
-                    st=rec.create_stream();st.accept_waveform(sr,np.concatenate([a,np.zeros(sr,dtype=np.float32)]));st.input_finished()
+                    st=rec.create_stream();st.accept_waveform(sr,np.concatenate([a,np.zeros(int(sr*1.25),dtype=np.float32)]));st.input_finished()
                     while rec.is_ready(st):rec.decode_stream(st)
                     results_asr[key]=rec.get_result(st)
                 n=sum(all(word in norm(results_asr[k]) for word in words) for k,words in wordsets.items())

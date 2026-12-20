@@ -57,13 +57,13 @@ final class SedaVoice implements AutoCloseable {
         OnlineLMConfig lm=new OnlineLMConfig();lm.setModel(new File(dir,"rnnlm.int8.onnx").getAbsolutePath());lm.setScale(.3f);cfg.setLmConfig(lm);
         cfg.setDecodingMethod("modified_beam_search");
         cfg.setHotwordsFile(new File(dir,"assistant-hotwords.txt").getAbsolutePath());cfg.setHotwordsScore(2.0f);
-        cfg.setMaxActivePaths(8);cfg.setEnableEndpoint(false);
+        cfg.setMaxActivePaths(VoiceCapturePolicy.ASR_BEAM);cfg.setEnableEndpoint(false);
         asr=new OnlineRecognizer(null,cfg);
     }
     String recognize(byte[] pcm){
         listen();OnlineStream stream=asr.createStream("");
         try{
-            float[] samples=new float[pcm.length/2+RATE];
+            float[] samples=new float[pcm.length/2+VoiceCapturePolicy.TAIL_SAMPLES];
             for(int i=0;i<pcm.length/2;i++){short sample=(short)((pcm[i*2]&255)|(pcm[i*2+1]<<8));samples[i]=sample/32768f;}
             stream.acceptWaveform(samples,RATE);stream.inputFinished();
             while(asr.isReady(stream)){if(Thread.currentThread().isInterrupted())return "";asr.decode(stream);}

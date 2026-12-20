@@ -185,14 +185,13 @@ public final class InboxReaderService extends AccessibilityService {
             if(++j.attempts<5){later(this::inspect,700);return;}
             closeSource("uygulamanın etkin ekranı doğrulanamadı");return;
         }
-        // Do not click actual conversation rows. These exact navigation controls only open a list.
-        InboxSources.App app=InboxSources.byPackage(pkg);
-        if(!j.navigated&&app!=null&&Arrays.asList("instagram","twitter","facebook").contains(app.provider)){
-            j.navigated=true;
-            AccessibilityNodeInfo tab=findNavigation(root,0);
-            if(tab!=null&&tab.performAction(AccessibilityNodeInfo.ACTION_CLICK)){later(this::inspect,1300);return;}
-        }
+        // Only try a uniquely identified, enabled inbox tab when the expected list is not visible.
+        // Never open account/login controls or conversation rows as part of a report.
         if(!hasInboxMarker(root,0,new int[]{0})){
+            if(!j.navigated){
+                j.navigated=true;AccessibilityNodeInfo tab=findNavigation(root,0);
+                if(tab!=null&&tab.performAction(AccessibilityNodeInfo.ACTION_CLICK)){later(this::inspect,1300);return;}
+            }
             if(++j.attempts<3){later(this::inspect,700);return;}
             closeSource("gelen kutusu ekranı doğrulanamadı; uygulamada Mesajlar/Gelen kutusu ekranını açıp tekrar dene");return;
         }
@@ -242,20 +241,25 @@ public final class InboxReaderService extends AccessibilityService {
         if(!visible(n)||depth>10||count[0]++>500)return false;
         String id=n.getViewIdResourceName(),text=VoiceText.normalized(n.getText()==null?"":n.getText().toString());
         String desc=VoiceText.normalized(n.getContentDescription()==null?"":n.getContentDescription().toString());
-        if(id!=null&&id.matches("(?i).*(?:conversation_list|conversations_row|chat_list|inbox_list|message_list|thread_list|direct_inbox|mail_list|message_row).*"))return true;
+        if(id!=null&&id.matches("(?i).*(?:conversation_list|conversations_row|chat_list|inbox_list|inbox_recycler|message_list|thread_list|direct_inbox|mail_list|email_list|message_row).*"))return true;
         if(!n.isClickable()&&(text.matches("gelen kutusu|inbox|sohbetler|chats|messages|mesajlar|direct messages")||desc.matches("gelen kutusu|inbox|sohbetler|chats|messages|mesajlar|direct messages")))return true;
         if(n.isSelected()&&(text.matches("gelen kutusu|inbox|sohbetler|chats|messages|mesajlar")||desc.matches("gelen kutusu|inbox|sohbetler|chats|messages|mesajlar")))return true;
         for(int i=0;i<n.getChildCount();i++)if(hasInboxMarker(n.getChild(i),depth+1,count))return true;
         return false;
     }
     private static AccessibilityNodeInfo findNavigation(AccessibilityNodeInfo n,int depth){
-        if(!visible(n)||depth>10)return null;
+        List<AccessibilityNodeInfo> candidates=new ArrayList<>();
+        navigationCandidates(n,depth,candidates,new int[]{0});
+        return candidates.size()==1?candidates.get(0):null;
+    }
+    private static void navigationCandidates(AccessibilityNodeInfo n,int depth,List<AccessibilityNodeInfo> found,int[] visited){
+        if(!visible(n)||depth>10||found.size()>1||visited[0]++>=500)return;
         String d=VoiceText.normalized(n.getContentDescription()==null?"":n.getContentDescription().toString());
         String t=VoiceText.normalized(n.getText()==null?"":n.getText().toString());
-        String id=n.getViewIdResourceName();
-        if(n.isClickable()&&depth>=2&&id!=null&&id.matches("(?i).*(?:tab|nav|toolbar|action_bar|bottom_bar|direct_button|inbox_button).*")
-                &&(d.matches("messages|mesajlar|direct|inbox|sohbetler")||t.matches("messages|mesajlar|direct|inbox|sohbetler")))return n;
-        for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo a=findNavigation(n.getChild(i),depth+1);if(a!=null)return a;}return null;
+        String id=n.getViewIdResourceName(),labels="messages|mesajlar|direct|inbox|gelen kutusu|sohbetler|chats|direct messages";
+        if(n.isClickable()&&n.isEnabled()&&depth>=2&&id!=null&&id.matches("(?i).*(?:tab|nav|toolbar|action_bar|bottom_bar|direct_button|inbox_button).*")
+                &&(d.matches(labels)||t.matches(labels)))found.add(n);
+        for(int i=0;i<n.getChildCount()&&found.size()<2;i++)navigationCandidates(n.getChild(i),depth+1,found,visited);
     }
     private static AccessibilityNodeInfo findScroll(AccessibilityNodeInfo n,int depth){
         if(!visible(n)||depth>10)return null;

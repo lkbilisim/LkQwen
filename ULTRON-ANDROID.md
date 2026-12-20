@@ -138,3 +138,30 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
 - The initial strict voice gate caught a Turkish hour misrecognition ("yediye" → "hediye"). Contextual number/hour phrases were added to the shared native ASR hotword generator for all twelve hour values and four time contexts; added distinct hour and ordinary gift-language validation samples. No post-transcription substitution or lowered voice acceptance threshold.
 - The expanded diagnostic recognized "saat on iki toplantıyı hatırla" instead of "hatırlat". Both inflections now route identically only in time-qualified reminder requests, verified by a production parser regression; ordinary memory commands remain separate.
 - Wider native KWS beam (16 paths rather than 8) retains more candidate token paths; detection threshold and zero-false-positive gate remain unchanged. Compilation/lint can now run for diagnostic purposes even if a model/voice gate fails; no release publication is permitted unless both gates and the build pass. Added full-list synonyms and a time-qualified clipped reminder verb regression.
+
+### 0.9.6 — Telefon oturumları ve Türkçe komut algılama
+
+- Gmail, Outlook ve desteklenen diğer uygulamaların telefondaki açık oturumu
+  normal erişim yoludur. İsteğe bağlı IMAP/Graph ayarları ayrı gelişmiş
+  menüye taşındı; önceki kayıtlı bağlantılar dahil, açık sunucu tercihi
+  verilmedikçe kullanılmaz. Uygulama seçimi ve tek seferlik Android
+  erişilebilirlik izni gerekir; ayrı hesap girişi veya parola istenmez.
+- İlk okuma komutu, ilgili uygulama seçildikten ve izin verildikten sonra
+  aynı etkinlik yaşam döngüsünde bir kez devam eder. Süre sınırı iki dakika;
+  iptal, başka komut veya süreç kapanışında bekleyen işlem silinir.
+  İzin verilmediyse gerçek erişim/okuma iddia edilmez.
+- Gelen kutusu ekranı doğrulanamadığında yalnız benzersiz ve açıkça
+  etiketlenmiş liste sekmesine geçiş denenir. Sıfır, boş veya false
+  okunmamış sayacı tek başına kanıt sayılmaz. Hassas kodlar raporlanmaz;
+  tarama görünür, erişilebilir önizlemelerle sınırlıdır, tam kutu garantisi yok.
+- Aynı yerel Seda akustik modeli ve mevcut KWS çalışma biçimi korunur.
+  Türkçe komut bağlamları (posta, mesaj, alarm, hatırlatma, iptal) genişletildi;
+  ASR beam 8→12, komut ön tamponu 360→480 ms, ses sonu kararı komut
+  uzunluğuna göre 800/920 ms ve sıfır ekleme 1.25 s. Başlamış konuşmada
+  yumuşak heceler için daha düşük devam eşiği, yankı engeli yoksa oynatım
+  koruması değişmez. KWS eşikleri, model dosyaları ve tasarım değişmedi.
+  Android cihaz üzerindeki gecikme, pil ve ortam gürültüsü etkisi ölçülmedi.
+- AccessVoiceSelfTest erişim politikası, uygulama kapsamı, okunmamış kanıtı
+  ve kayıt eşiğini sınar. Ses değerlendirmesine iki yeni posta/alarm
+  komutu eklenmiştir; her iki yerel model, ses, regresyon, lint ve imza
+  kapıları geçmeden APK önizlemesi yayımlanmaz.

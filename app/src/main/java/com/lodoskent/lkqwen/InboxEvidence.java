@@ -7,7 +7,20 @@ import java.util.regex.*;
 final class InboxEvidence {
     private static final Pattern UNREAD=Pattern.compile("(?i)(?:^|[^a-z])(?:unread|okunmamis|okunmadi|new messages?|yeni mesaj(?:lar)?)(?:$|[^a-z])");
     private static final Pattern SENSITIVE=Pattern.compile("(?i)(?:dogrulama|onay kod|guvenlik kod|giris kod|verification|security code|login code|one time|tek kullanimlik|\\botp\\b|\\b2fa\\b|pin kod|sifreniz|parolaniz|passcode)");
-    static boolean unread(String value){return UNREAD.matcher(VoiceText.normalized(value)).find();}
+    static boolean unread(String value){
+        String normalized=VoiceText.normalized(value);
+        if(normalized.matches(".*(?:^|[^a-z0-9])(?:0|no|hic|sifir) (?:unread|okunmamis|new messages?|yeni mesaj[a-z]*)(?:$|[^a-z]).*"))return false;
+        return UNREAD.matcher(normalized).find();
+    }
+    private static boolean unreadField(String id,String value){
+        if(id.matches(".*(?:message_text|message_body|body|snippet|preview|subject).*"))return false;
+        String norm=VoiceText.normalized(value);
+        if(id.matches(".*(?:unread|not_read|unseen).*")){
+            if(norm.matches("[1-9][0-9]*"))return true;
+            if(norm.matches("0|false|read|okundu|none|yok"))return false;
+        }
+        return unread(value);
+    }
     static boolean sensitive(String value){return SENSITIVE.matcher(VoiceText.normalized(value)).find();}
     static String clean(CharSequence value){if(value==null)return "";String s=value.toString().replaceAll("[\\p{Cntrl}]"," ").replaceAll("\\s+"," ").trim();return s.length()>420?s.substring(0,420)+"…":s;}
     static final class Field {final String id,text;Field(String i,String t){id=i==null?"":i;text=t==null?"":t;}}
@@ -16,7 +29,7 @@ final class InboxEvidence {
         for(Field f:fields){
             String v=clean(f.text),id=f.id.toLowerCase(Locale.ROOT);
             if(sensitive(v))return "";
-            unread|=id.matches(".*(?:unread|not_read|unseen).*")||(!id.matches(".*(?:message_text|body|snippet|preview|subject).*")&&unread(v));
+            unread|=unreadField(id,v);
             if(v.isEmpty()||unread(v)&&VoiceText.normalized(v).matches("(?:unread|okunmamis|okunmadi|[0-9]+ (?:unread|okunmamis|yeni mesaj[a-z]*))"))continue;
             values.add(v);
             if(sender.isEmpty()&&id.matches(".*(?:sender|from|conversation_name|contact_name|sender_name|person_name|chat_name|conversation_title|contact_title|row_contact).*"))sender=v;

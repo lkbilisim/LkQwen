@@ -174,11 +174,12 @@ jobs:
       - name: Test local command routing
         run: |
           mkdir -p "$RUNNER_TEMP/lkqwen-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java app/src/main/java/com/lodoskent/lkqwen/WakeTokens.java app/src/main/java/com/lodoskent/lkqwen/TaskIntent.java app/src/main/java/com/lodoskent/lkqwen/ReportPriority.java tests/WakeTokensSelfTest.java tests/TaskIntentSelfTest.java app/src/main/java/com/lodoskent/lkqwen/ReminderTime.java app/src/main/java/com/lodoskent/lkqwen/InboxSources.java app/src/main/java/com/lodoskent/lkqwen/InboxEvidence.java tests/ReminderInboxSelfTest.java app/src/main/java/com/lodoskent/lkqwen/AlarmCommand.java app/src/main/java/com/lodoskent/lkqwen/ReminderCommand.java app/src/main/java/com/lodoskent/lkqwen/MessageCommand.java tests/PhoneOperationsSelfTest.java app/src/main/java/com/lodoskent/lkqwen/VoiceLifecyclePolicy.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java app/src/main/java/com/lodoskent/lkqwen/WakeTokens.java app/src/main/java/com/lodoskent/lkqwen/TaskIntent.java app/src/main/java/com/lodoskent/lkqwen/ReportPriority.java tests/WakeTokensSelfTest.java tests/TaskIntentSelfTest.java app/src/main/java/com/lodoskent/lkqwen/ReminderTime.java app/src/main/java/com/lodoskent/lkqwen/InboxSources.java app/src/main/java/com/lodoskent/lkqwen/InboxEvidence.java tests/ReminderInboxSelfTest.java app/src/main/java/com/lodoskent/lkqwen/AlarmCommand.java app/src/main/java/com/lodoskent/lkqwen/ReminderCommand.java app/src/main/java/com/lodoskent/lkqwen/MessageCommand.java tests/PhoneOperationsSelfTest.java app/src/main/java/com/lodoskent/lkqwen/VoiceLifecyclePolicy.java app/src/main/java/com/lodoskent/lkqwen/MailAccessPolicy.java app/src/main/java/com/lodoskent/lkqwen/VoiceCapturePolicy.java tests/AccessVoiceSelfTest.java
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.WakeTokensSelfTest app/src/main/assets/seda/tokens.txt
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.TaskIntentSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.PhoneOperationsSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ReminderInboxSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.AccessVoiceSelfTest
           python3 tests/check_voice_architecture.py
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ActionRouterSelfTest
           java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.VoiceTextSelfTest
@@ -221,7 +222,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-0.9.5-lifecycle-intent-preview.apk
+          cp "$APK" dist/MehirAI-0.9.6-local-access-voice-preview.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -241,11 +242,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VOICE_RESULT: ${{ needs.wake-voice.result }}
         run: |
-          TAG=v0.9.5-lifecycle-intent-preview
+          TAG=v0.9.6-local-access-voice-preview
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-0.9.5-lifecycle-intent-preview.apk dist/SHA256SUMS.txt --clobber
-            gh release edit "$TAG" --notes "Both live Q6 model gates, synthetic native voice diagnostics, command regression tests, lint, build and APK signature passed. Android background wake lifecycle, Turkish date/plan and alarm intent fixes; physical POCO and account testing pending."
+            gh release upload "$TAG" dist/MehirAI-0.9.6-local-access-voice-preview.apk dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --notes "Both live Q6 model gates, synthetic native voice diagnostics, command regression tests, lint, build and APK signature passed. Default signed-in Android app access, opt-in advanced mail connection, first-permission request continuation, stricter unread evidence and expanded Turkish voice diagnostics. Physical POCO and account testing pending."
           else
-            gh release create "$TAG" dist/MehirAI-0.9.5-lifecycle-intent-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.5 · Lifecycle & Intent Preview" --notes "Wake preference survives OS service teardown; explicit stop is respected. Native alarm cancellation targets an exactly matched next alarm; Turkish plan aliases, persisted reminder drafts and permission-resume scheduling. First-use permission checklist and supported inbox selection. Both live Q6 models, synthetic native voice diagnostics, command regression tests, lint, build and APK signature are required. Physical POCO and third-party account testing pending; prerelease." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.9.6-local-access-voice-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.6 · Local Access & Voice Preview" --notes "Signed-in phone apps are the default; separate mail server access is explicitly opt-in. First-permission inbox requests resume once while the activity remains alive; only verifiable visible unread previews are reported. Turkish command vocabulary, mild adaptive command capture and wider ASR search; native keyword-only standby unchanged. Both live Q6 models, synthetic native voice diagnostics, command regression tests, lint, build and APK signature are required. Physical POCO and third-party account testing pending; prerelease." --prerelease
           fi
 
