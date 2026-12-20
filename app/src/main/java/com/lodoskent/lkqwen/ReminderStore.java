@@ -36,7 +36,7 @@ final class ReminderStore {
         String id=UUID.randomUUID().toString();
         String json=new JSONObject().put("title",r.title).put("when",millis).put("label",r.display()).toString();
         if(!prefs(c).edit().putString(id,json).commit())throw new IllegalStateException("Hatırlatıcı kaydedilemedi.");
-        try{arm(c,id,millis);}catch(RuntimeException ex){prefs(c).edit().remove(id).commit();throw ex;}
+        try{arm(c,id,millis);}catch(RuntimeException ex){if(!prefs(c).edit().remove(id).commit())throw new IllegalStateException("Başarısız hatırlatıcı kaydı temizlenemedi.",ex);throw ex;}
         return r.display()+" için hatırlatıcı planlandı: "+r.title+".";
     }
     static synchronized String list(Context c){

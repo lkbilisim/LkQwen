@@ -510,7 +510,7 @@ public class MainActivity extends Activity {
                             .setPositiveButton("Microsoft'u aç",(a,b)->{
                                 try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(OutlookReporter.LOGIN)));}
                                 catch(RuntimeException ex){outlook.cancel();idle();return;}
-                                status.setText("Microsoft hesap onayı bekleniyor...");
+                                status.setText(R.string.outlook_auth_waiting);
                                 worker.execute(()->{try{outlook.connect(dc);ui(()->{idle();Toast.makeText(this,"Outlook bağlantısı hazır.",Toast.LENGTH_LONG).show();});}
                                     catch(Exception ex){ui(()->{idle();if(!canceled)Toast.makeText(this,"Microsoft bağlantısı tamamlanamadı.",Toast.LENGTH_LONG).show();});}});
                             }).create();
@@ -563,7 +563,7 @@ public class MainActivity extends Activity {
             finishTask(original,message+" Gerçek okunmamış ileti taranmadı. Seçim ve izin sonrası tekrar söyle.");
             if(packages.isEmpty())chooseInboxApps();else openInboxAccess();return;
         }
-        showPage(0);setBusy(true);canceled=false;status.setText("Gelen kutuları okunuyor...");
+        showPage(0);setBusy(true);canceled=false;status.setText(R.string.inbox_reading);
         String omittedText=omitted.isEmpty()?"":"\nİzin verilmediği için taranmayan kurulu uygulamalar: "+String.join(", ",omitted)+".";
         if(useGmail||useOutlook){
             worker.execute(()->{
@@ -583,7 +583,7 @@ public class MainActivity extends Activity {
         }
         boolean started=InboxReaderService.scan(packages,request.important,data->ui(()->{
             if(canceled){idle();return;}finishReport(original,prefix+data+omitted);
-            status.setText("Gelen kutusu raporu hazır");
+            status.setText(R.string.inbox_report_ready);
         }));
         if(!started)finishReport(original,prefix+"Gelen kutusu taraması başlatılamadı. Telefon kilidini ve erişim izinlerini kontrol et."+omitted);
     }
