@@ -33,7 +33,7 @@ final class ReminderTime {
     static boolean requested(String input){
         String s=VoiceText.normalized(input);
         if(s.matches(".*\\b(?:nasil|nedir|neden|ornek|istemiyorum|hatirlatma|ekleme|kurma|silme)\\b.*"))return false;
-        return s.matches(".*\\b(?:hatirlatici[a-z]*|hatirlat(?:ir misin|abilir misin)?|hatirlatmayi)\\b.*");
+        return s.matches(".*\\b(?:hatirlatici[a-z]*|hatirlat(?:ir misin|abilir misin)?|hatirlatmayi|gorev(?:i)? (?:kur|planla|olustur|ekle))\\b.*");
     }
     private static Result error(String s){return new Result(null,null,"",s);}
     private static int year(String s){
@@ -110,7 +110,7 @@ final class ReminderTime {
             ArrayList<Span> spans=new ArrayList<>();if(dateSpan!=null)spans.add(dateSpan);if(timeSpan!=null)spans.add(timeSpan);
             spans.sort((a,b)->Integer.compare(b.start,a.start));for(Span sp:spans)subject.replace(sp.start,sp.end," ");
             String title=subject.toString().replaceAll("(?iu)\\b(?:lütfen|bana|o gün|tarihinde|tarihine)\\b"," ")
-                .replaceAll("(?iu)\\b(?:hatırlatıcı(?:sı|yı|mı)?(?:\\s+(?:ekle|kur|oluştur|ayarla))?|hatırlat(?:ır mısın|abilir misin)?|hatırlatmayı)\\b"," ")
+                .replaceAll("(?iu)\\b(?:hatırlatıcı(?:sı|yı|mı)?(?:\\s+(?:ekle|kur|oluştur|ayarla))?|hatırlat(?:ır mısın|abilir misin)?|hatırlatmayı|görev(?:i)?\\s+(?:kur|planla|oluştur|ekle))\\b"," ")
                 .replaceAll("\\s+"," ").replaceAll("^[ ,:;.-]+|[ ,:;.!?-]+$","").trim();
             if(title.length()>140)return error("Hatırlatıcı başlığını 140 karakterden kısa söyle.");
             return new Result(date,time,title,null);

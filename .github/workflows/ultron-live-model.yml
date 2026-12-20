@@ -7,7 +7,19 @@ permissions:
 jobs:
   q6:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: balanced
+            model_url: https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/87e547fc268695ff509f27665c7002e98ed078bc/Qwen3.5-2B-Q6_K.gguf
+            sha: b808caa9b332f272b3ac26601afe13a72aa678f476ffff1a31be91e120ef8600
+            context: 4096
+          - profile: quality
+            model_url: https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q6_K.gguf
+            sha: fdedd781c9ce676ab66b018ca247ff78e8a33c98098a822c1e2d5075e7718f66
+            context: 2048
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,11 +37,11 @@ jobs:
           curl -fL --retry 3 --connect-timeout 30 --max-time 240 'https://github.com/ggml-org/llama.cpp/releases/download/b12249/llama-b12249-bin-ubuntu-x64.tar.gz' -o "$RUNNER_TEMP/llama.tar.gz"
           (cd "$RUNNER_TEMP" && echo '410c097a269a2d4b969de0b084ac55e71350aae4db0219df7eccc8677f251d36  llama.tar.gz' | sha256sum -c -)
           tar -xzf "$RUNNER_TEMP/llama.tar.gz" -C "$RUNNER_TEMP/llama"
-          curl -fL --retry 3 --connect-timeout 30 --max-time 600 'https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/87e547fc268695ff509f27665c7002e98ed078bc/Qwen3.5-2B-Q6_K.gguf' -o "$RUNNER_TEMP/model.gguf"
-          (cd "$RUNNER_TEMP" && echo 'b808caa9b332f272b3ac26601afe13a72aa678f476ffff1a31be91e120ef8600  model.gguf' | sha256sum -c -)
+          curl -fL --retry 3 --connect-timeout 30 --max-time 600 '${{ matrix.model_url }}' -o "$RUNNER_TEMP/model.gguf"
+          (cd "$RUNNER_TEMP" && echo '${{ matrix.sha }}  model.gguf' | sha256sum -c -)
           SERVER=$(find "$RUNNER_TEMP/llama" -type f -name llama-server -print -quit)
           test -x "$SERVER"
-          LD_LIBRARY_PATH="$(dirname "$SERVER"):${LD_LIBRARY_PATH:-}" "$SERVER" -m "$RUNNER_TEMP/model.gguf" --host 127.0.0.1 --port 18080 --api-key smoke-local --alias mehir-local --jinja -c 4096 -t 4 -tb 4 -ngl 0 -np 1 -b 128 -ub 64 --reasoning off > "$RUNNER_TEMP/llama-live.log" 2>&1 &
+          LD_LIBRARY_PATH="$(dirname "$SERVER"):${LD_LIBRARY_PATH:-}" "$SERVER" -m "$RUNNER_TEMP/model.gguf" --host 127.0.0.1 --port 18080 --api-key smoke-local --alias mehir-local --jinja -c ${{ matrix.context }} -t 4 -tb 4 -ngl 0 -np 1 -b 128 -ub 64 --reasoning off > "$RUNNER_TEMP/llama-live.log" 2>&1 &
           PID=$!
           trap 'kill "$PID" 2>/dev/null || true; tail -50 "$RUNNER_TEMP/llama-live.log"' EXIT
           for i in $(seq 1 120); do
@@ -39,3 +51,4 @@ jobs:
           done
           curl -fsS http://127.0.0.1:18080/health
           PYTHONPATH=app/build/generated/ultron-python:app/src/main/python python3 validation/live_q6_smoke.py
+

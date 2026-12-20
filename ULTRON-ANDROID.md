@@ -87,3 +87,42 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
 - Testler: iki ekran görüntüsü için tarih regresyonu, saat/tarih/relative/hafta günü, geçersiz/geçmiş zaman, mesajlaşma yönlendirmesi ve unread alanı kanıtı. Cihaz ve gerçek sağlayıcı hesabı testi gereklidir.
 
 - Son sentetik ses tekrarları: birinde 4/4 uyanma, 2/3 komut; diğerinde 3/4 uyanma, 2/3 komut; iki testte 0/12 yanlış uyanma. Kaynak dosyaları ve paketlenen model ayarları 0.9.2 ile birebir doğrulanırsa yalnız özellik önizlemesi üretilebilir, ana sürümün ses kapısı gevşetilmez. Başarısız ses sonucu açıkça sürüm notunda yer alır.
+
+## 0.9.4 — Görev yaşam döngüsü ve uygulama operatörü
+- Mevcut 0.9.2 ses motorları, OpenUltron alt modülü, cihaz içi llama.cpp ve
+  kullanıcı tasarımı korunur. Ayrı bilgisayar Mehir projesine dokunulmaz.
+- Alarm kurma, gösterme, iptal, tüm alarmları iptal, çalan alarmı erteleme,
+  tekrar kapatma/düzenleme ayrıştırılır; negatif/çelişkili istek yeni alarm
+  yaratmaz. Android ACTION_DISMISS_ALARM/ACTION_SNOOZE_ALARM kullanılır.
+  Saat uygulaması son sonucu bildirmeyebilir; uygulamaya istek gönderildiği
+  söylenir. Tekrarlayan alarmı tamamen devre dışı bırakma/düzenleme ortak
+  API ile garanti edilemediğinden Saat ekranı açılır, başarı uydurulmaz.
+- Yerel hatırlatıcı/görevler listelenir, kesin başlık veya liste sıra numarası
+  üzerinden silinir; birden çok eşleşme varsa seçim gerekir. Açık "tüm"
+  komutu dışında toplu silme yok. Android PendingIntent iptal edilir,
+  kalıcı kayıt kaldırılır. Telefonun gerçek saat/tarih ayrıştırıcısı korunur.
+- Seçili ve yetkilendirilen uygulamalarda gerçek AccessibilityNodeInfo
+  kullanılarak isimli konuşma açma, görünür metin okuma, boş yazma alanına
+  yazma ve ancak açık gönder komutunda doğrulanmış gönder düğmesine basma
+  desteklenir. Paket, ekran başlığı, alıcı, düzenlenebilir alan ve yazılan
+  metin doğrulanır; koordinat makrosu, parola alanı, mevcut taslağın üzerine
+  yazma, arka plan ekran kaydı veya rastgele düğme tıklama yoktur.
+  Ekran şeması değiştiğinde işlem durur. Açılan ileti uygulama tarafından
+  okundu işaretlenebilir; genel inbox taraması salt okunurdur.
+  SMS ve e-posta Android yazma intent'leri ile taslak olarak açılır;
+  gönderilmediyse açıkça belirtilir. WhatsApp ülke kodlu numara veya tanımlı
+  eş için resmî wa.me metin bağlantısı; alıcıya teslim garantisi yoktur.
+  Özel yazma/okuma kayıtları normal sohbet hafızasına aktarılmaz.
+- Ekran erişimi verilmiş ve seçili Gmail/Outlook uygulamasının açık oturumu
+  öncelikli; gerçek API posta kutusu bağlantısı isteğe bağlıdır.
+- Dengeli 2B Q6_K (1,57 GB) model korunur; isteğe bağlı 4B Q6_K (3,53 GB)
+  yüksek kalite profili eklenir. Dosyalar SHA-256 doğrulanır; iki model aynı
+  anda yüklenmez. 4B daha geniş RAM gerektirir; 5 GB fiziksel bellek altı
+  engellenir, bağlam 2048 token; Android düşük bellek durumu kontrol edilir.
+  Kalite yedeği MehirAI-Kalite.gguf, dengeli yedek MehirAI.gguf; ikincisi
+  silinmez. Dosya adı model markası içermez, model import korunur.
+- Test: PhoneOperationsSelfTest (44 kontrol), önceki TaskIntent, alarm,
+  tarih, inbox ve ActionRouter regresyonları. CI iki gerçek model için ayrı
+  Linux CPU çalıştırma kapısı, Android lint, derleme ve APK imzası doğrulaması.
+  4B fiziksel POCO performansı, üçüncü taraf uygulamaların gerçek hesabındaki
+  ekran şemaları ve teslim durumu test edilmeden kararlı sürüm ilan edilmez.

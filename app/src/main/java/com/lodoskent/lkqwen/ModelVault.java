@@ -14,7 +14,7 @@ import java.util.function.LongConsumer;
 
 /** A durable public GGUF backup. App-private runtime copy is kept for the native mmap engine. */
 final class ModelVault {
-    static final String FILE_NAME="MehirAI.gguf";
+    static final String FILE_NAME="MehirAI.gguf",QUALITY_FILE="MehirAI-Kalite.gguf";
     private static final String LEGACY_FILE="Qwen3.5-2B-Q6_K.gguf";
     static final String DIRECTORY=Environment.DIRECTORY_DOWNLOADS+"/MehirAI/";
     private static final String LEGACY_DIRECTORY=Environment.DIRECTORY_DOWNLOADS+"/LKQwen/";
@@ -38,16 +38,25 @@ final class ModelVault {
 
         return null;
     }
-    Uri archive(File model,Check check,LongConsumer progress)throws IOException{
+    Uri findQuality(){
+        if(Build.VERSION.SDK_INT<29)return null;
+        try(Cursor c=resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,new String[]{MediaStore.MediaColumns._ID},
+            MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.IS_PENDING+"=0 AND "+MediaStore.MediaColumns.DISPLAY_NAME+"=?",
+            new String[]{DIRECTORY,QUALITY_FILE},MediaStore.MediaColumns.DATE_MODIFIED+" DESC")){
+            if(c!=null&&c.moveToFirst())return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,c.getLong(0));
+        }catch(RuntimeException ignored){}
+        return null;
+    }
+    Uri archive(File model,Check check,LongConsumer progress,boolean quality)throws IOException{
         if(Build.VERSION.SDK_INT<29)throw new IOException("Android 9 ve öncesinde model yedeği için dosya seçiciyi kullan.");
-        Uri existing=find();
+        Uri existing=quality?findQuality():find();
         if(existing!=null){
             try(Cursor c=resolver.query(existing,new String[]{MediaStore.MediaColumns.SIZE},null,null,null)){
-                if(c!=null&&c.moveToFirst()&&c.getLong(0)==model.length()&&verified(existing,check))return existing;
+                if(c!=null&&c.moveToFirst()&&c.getLong(0)==model.length()&&verified(existing,check,quality))return existing;
             }catch(java.io.FileNotFoundException|RuntimeException ignored){}
         }
         check.run();
-        ContentValues values=new ContentValues();values.put(MediaStore.MediaColumns.DISPLAY_NAME,FILE_NAME);
+        ContentValues values=new ContentValues();values.put(MediaStore.MediaColumns.DISPLAY_NAME,quality?QUALITY_FILE:FILE_NAME);
         values.put(MediaStore.MediaColumns.MIME_TYPE,"application/octet-stream");
         values.put(MediaStore.MediaColumns.RELATIVE_PATH,DIRECTORY);values.put(MediaStore.MediaColumns.IS_PENDING,1);
         Uri uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
@@ -60,14 +69,14 @@ final class ModelVault {
             success=true;return uri;
         }finally{if(!success)try{resolver.delete(uri,null,null);}catch(RuntimeException ignored){}}
     }
-    private boolean verified(Uri uri,Check check)throws IOException{
+    private boolean verified(Uri uri,Check check,boolean quality)throws IOException{
         try(InputStream in=resolver.openInputStream(uri)){
             if(in==null)return false;
             java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
             byte[] b=new byte[1024*1024];int n;
             while((n=in.read(b))!=-1){check.run();digest.update(b,0,n);}
             StringBuilder hash=new StringBuilder();for(byte x:digest.digest())hash.append(String.format(java.util.Locale.ROOT,"%02x",x&255));
-            return MainActivity.SHA.equals(hash.toString());
+            return (quality?MainActivity.QUALITY_SHA:MainActivity.SHA).equals(hash.toString());
         }catch(java.security.NoSuchAlgorithmException impossible){throw new IOException(impossible);}
     }
     void copy(File model,Uri uri,Check check,LongConsumer progress)throws IOException{
@@ -80,3 +89,4 @@ final class ModelVault {
         }
     }
 }
+

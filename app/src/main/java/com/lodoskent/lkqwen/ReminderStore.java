@@ -39,14 +39,44 @@ final class ReminderStore {
         try{arm(c,id,millis);}catch(RuntimeException ex){if(!prefs(c).edit().remove(id).commit())throw new IllegalStateException("Başarısız hatırlatıcı kaydı temizlenemedi.",ex);throw ex;}
         return r.display()+" için hatırlatıcı planlandı: "+r.title+".";
     }
-    static synchronized String list(Context c){
-        List<JSONObject> records=new ArrayList<>();for(Object x:prefs(c).getAll().values())try{records.add(new JSONObject(String.valueOf(x)));}catch(JSONException ignored){}
+    private static List<JSONObject> records(Context c){
+        List<JSONObject> records=new ArrayList<>();
+        for(Map.Entry<String,?> item:prefs(c).getAll().entrySet())try{
+            records.add(new JSONObject(String.valueOf(item.getValue())).put("id",item.getKey()));
+        }catch(JSONException ignored){}
         records.sort(Comparator.comparingLong(x->x.optLong("when")));
+        return records;
+    }
+    static synchronized String list(Context c){
+        List<JSONObject> records=records(c);
         if(records.isEmpty())return "Planlanmış hatırlatıcı yok.";
         StringBuilder b=new StringBuilder("Planlanmış hatırlatıcılar\n");
-        for(JSONObject x:records)b.append("• ").append(x.optString("label")).append(" — ").append(x.optString("title")).append('\n');
+        for(int i=0;i<records.size();i++){
+            JSONObject x=records.get(i);b.append(i+1).append(". ").append(x.optString("label")).append(" — ").append(x.optString("title")).append('\n');
+        }
         if(!ready(c))b.append("Uyarı: Bildirim veya kesin alarm izni kapalı.");
         return b.toString();
+    }
+    static synchronized String cancel(Context c,ReminderCommand request){
+        List<JSONObject> all=records(c),matches=new ArrayList<>();
+        if(all.isEmpty())return "Planlanmış hatırlatıcı yok.";
+        if(request.all)matches.addAll(all);
+        else if(request.target.matches("\\d{1,3}")){
+            int index=Integer.parseInt(request.target)-1;
+            if(index>=0&&index<all.size())matches.add(all.get(index));
+        }else for(JSONObject item:all)if(ReminderCommand.matches(request.target,item.optString("title")))matches.add(item);
+        if(matches.isEmpty()&&!request.all&&request.target.isEmpty()&&all.size()==1)matches.add(all.get(0));
+        if(matches.isEmpty()||(!request.all&&matches.size()>1))return "Hangi hatırlatıcıyı iptal edeyim? Hiçbirini değiştirmedim.\n"+list(c);
+        int n=0;
+        for(JSONObject item:matches){
+            String id=item.optString("id");
+            // Delete the durable record first: even a concurrently delivered broadcast is then ignored.
+            if(!prefs(c).edit().remove(id).commit())return n+" hatırlatıcı iptal edildi; kalan kayıt silinemedi.";
+            PendingIntent pi=pending(c,id,PendingIntent.FLAG_NO_CREATE);
+            if(pi!=null){manager(c).cancel(pi);pi.cancel();}
+            notifications(c).cancel(id,701);n++;
+        }
+        return n==1?matches.get(0).optString("title")+" hatırlatıcısı iptal edildi.":n+" hatırlatıcı iptal edildi.";
     }
     static synchronized void fire(Context c,String id){
         if(id==null)return;String value=prefs(c).getString(id,null);if(value==null)return;

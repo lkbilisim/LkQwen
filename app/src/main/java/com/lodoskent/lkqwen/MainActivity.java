@@ -31,6 +31,9 @@ import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
     private static final String MODEL_URL = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/87e547fc268695ff509f27665c7002e98ed078bc/Qwen3.5-2B-Q6_K.gguf";
+    private static final String QUALITY_URL="https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q6_K.gguf";
+    static final String QUALITY_SHA="fdedd781c9ce676ab66b018ca247ff78e8a33c98098a822c1e2d5075e7718f66";
+    private static final String QUALITY_NAME="quality";
     static final String SHA = "b808caa9b332f272b3ac26601afe13a72aa678f476ffff1a31be91e120ef8600";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final JSONArray history = new JSONArray();
@@ -65,6 +68,7 @@ public class MainActivity extends Activity {
     private int selectedPage=0, historyRevision=0, displayedRevision=-1;
     private MobileAssistant assistant;
     private PhoneTools phone;
+    private MessageTools messageTools;
     private GmailReporter gmail;
     private OutlookReporter outlook;
     private boolean busy;
@@ -86,16 +90,17 @@ public class MainActivity extends Activity {
             JSONArray old=new JSONArray(getPreferences(0).getString("history","[]"));
             for(int i=0;i<old.length();i++)history.put(old.getJSONObject(i));
         }catch(Exception ignored){}
-        phone=new PhoneTools(this);
+        phone=new PhoneTools(this);messageTools=new MessageTools(this,phone);
         gmail=new GmailReporter(this);outlook=new OutlookReporter(this);
         buildInterface();
         assistant=new MobileAssistant(this, message->status.setText(message));
         updateVoiceButton();
         showPage(0);render("");idle();
         // Archive an existing official model, or restore a visible public copy without downloading.
-        Uri existingBackup=vault.find();
-        if(model.isFile()&&MODEL_NAME.equals(installedModelName)&&Build.VERSION.SDK_INT>=29&&existingBackup==null&&!getPreferences(0).getBoolean("model_external_source",false))backupOfficial();
-        else if(!model.isFile()&&existingBackup!=null)restoreModel(existingBackup,true);
+        Uri existingBackup=QUALITY_NAME.equals(installedModelName)?vault.findQuality():vault.find();
+        if(model.isFile()&&(MODEL_NAME.equals(installedModelName)||QUALITY_NAME.equals(installedModelName))&&Build.VERSION.SDK_INT>=29&&existingBackup==null&&!getPreferences(0).getBoolean("model_external_source",false))backupOfficial();
+        else if(!model.isFile()&&existingBackup!=null)restoreModel(existingBackup,QUALITY_NAME.equals(installedModelName)?QUALITY_SHA:SHA);
+        else if(!model.isFile()&&vault.findQuality()!=null)restoreModel(vault.findQuality(),QUALITY_SHA);
         else if(!model.isFile())status.setText(R.string.model_missing);
     }
     private String appVersion(){
@@ -318,7 +323,7 @@ public class MainActivity extends Activity {
         detailRow(v,"attachment","Posta uygulamalarını seç","Gmail, Outlook ve diğer mevcut posta uygulamaları",()->chooseNotificationApps(true));
         detailRow(v,"apps","Bildirim uygulamalarını seç","Raporlamaya dahil edilecek diğer uygulamalar",()->chooseNotificationApps(false));
         detailRow(v,"trash","Bildirim hafızasını temizle","Yakalanan geçmişi sil; etkin bildirimler tekrar okunabilir",()->{NotificationInbox.clear();Toast.makeText(this,"Bildirim hafızası temizlendi.",Toast.LENGTH_SHORT).show();});
-        detailRow(v,"download","Modeli indir","Yerel yapay zekâ · 1,57 GB",()->{showPage(0);confirmDownload();});
+        detailRow(v,"download","Modeli indir","Dengeli / yüksek kalite · yerel yapay zekâ",()->{showPage(0);confirmDownload();});
         detailRow(v,"layers","Model seç / geri yükle","Mevcut model dosyanı seç; adı değişmiş olabilir",()->{showPage(0);pickModel();});
         detailRow(v,"download","Kalıcı model yedeği","Modeli uygulama dışındaki paylaşılan depolamaya kaydet",()->backupModel());
         detailRow(v,"phone","Eşimi tanımla","Rehberinden bir kez seçim yap",()->phone.configureSpouse(false,result->Toast.makeText(this,result,Toast.LENGTH_LONG).show()));
@@ -522,7 +527,7 @@ public class MainActivity extends Activity {
     }
     private void openInboxAccess(){
         new AlertDialog.Builder(this).setTitle("Gelen kutusu okuyucusu")
-            .setMessage("Seçtiğin posta ve mesajlaşma uygulamaları yalnızca açık bir okuma isteğinde açılır. Erişilebilir ekranda okunmamış işareti görülen satırlar yerel olarak raporlanır. Mesajlar açılmaz, gönderilmez veya silinmez. Parola alanları okunmaz. Bu izin Android tarafından bir kez verilmelidir; istediğin zaman kapatabilirsin.")
+            .setMessage("Seçtiğin uygulamalar yalnız açık okuma veya mesaj yazma isteğinde açılır. Gelen kutusu taraması salt okunurdur; belirli bir sohbeti açıp okuma komutu o uygulamada iletiyi okundu işaretleyebilir. Mesaj yazma sırasında alıcı ve metin doğrulanır; sadece açık gönder komutunda, doğrulanabilen gönder düğmesi kullanılabilir. Parola alanları okunmaz. Bu izin Android tarafından bir kez verilmelidir; istediğin zaman kapatabilirsin.")
             .setNegativeButton("Vazgeç",null).setPositiveButton("Android ayarlarını aç",(d,w)->{
                 try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(RuntimeException ex){Toast.makeText(this,"Erişilebilirlik ayarı açılamadı.",Toast.LENGTH_SHORT).show();}
             }).show();
@@ -542,11 +547,19 @@ public class MainActivity extends Activity {
                 else Toast.makeText(this,apps.size()+" uygulama seçildi.",Toast.LENGTH_SHORT).show();
             }).show();
     }
+    private boolean hasSelectedInbox(String provider){
+        if(!InboxReaderService.connected())return false;
+        for(String pkg:InboxReaderService.selected(this)){
+            InboxSources.App a=InboxSources.byPackage(pkg);
+            if(a!=null&&a.provider.equals(provider)&&getPackageManager().getLaunchIntentForPackage(pkg)!=null)return true;
+        }
+        return false;
+    }
     private void reportInbox(String original,TaskIntent request){
         boolean mail=request.kind==TaskIntent.Kind.MAIL||request.kind==TaskIntent.Kind.GMAIL_BOX;
         boolean all=request.kind==TaskIntent.Kind.INBOX_ALL;
-        boolean useGmail=(mail||all)&&gmail.configured()&&request.acceptsProvider("gmail");
-        boolean useOutlook=(mail||all)&&outlook.configured()&&request.acceptsProvider("outlook");
+        boolean useGmail=(mail||all)&&gmail.configured()&&request.acceptsProvider("gmail")&&(request.kind==TaskIntent.Kind.GMAIL_BOX||!hasSelectedInbox("gmail"));
+        boolean useOutlook=(mail||all)&&outlook.configured()&&request.acceptsProvider("outlook")&&!hasSelectedInbox("outlook");
         if(useGmail&&"gmail".equals(request.provider)){reportGmail(original,request.important,request.openGmail);return;}
         ArrayList<String> packages=new ArrayList<>();
         Set<String> selected=InboxReaderService.selected(this);
@@ -601,10 +614,17 @@ public class MainActivity extends Activity {
     }
     private boolean handleReminder(String input,String command){
         String norm=VoiceText.normalized(command);
-        if(norm.matches("hatirlatici[a-z]* (?:goster|listele|oku)|hatirlaticilarim")){
+        if(norm.matches("(?:hatirlatici[a-z]*|gorev[a-z]*) (?:goster|listele|oku)|hatirlaticilarim|gorevlerim")){
             pendingReminder=null;finishTask(input,ReminderStore.list(this));return true;
         }
         if(pendingReminder!=null&&norm.matches("iptal|vazgec|hatirlaticiyi iptal et")){pendingReminder=null;finishTask(input,"Hatırlatıcı isteği iptal edildi.");return true;}
+        ReminderCommand cancelRequest=ReminderCommand.cancel(command);
+        if(cancelRequest!=null){
+            pendingReminder=null;
+            try{finishTask(input,ReminderStore.cancel(this,cancelRequest));}
+            catch(RuntimeException ex){finishTask(input,"Hatırlatıcı iptal işlemi tamamlanamadı. Listeyi kontrol et.");}
+            return true;
+        }
         ReminderTime.Result result=null;
         if(pendingReminder!=null&&(!ReminderTime.requested(command)||norm.matches("hatirlaticiyi kaydet"))){
             if(pendingReminder.time==null){
@@ -697,16 +717,16 @@ public class MainActivity extends Activity {
     private void backupModel(){
         if(busy)return;
         if(!model.isFile()){Toast.makeText(this,"Önce mevcut modeli seç veya indir.",Toast.LENGTH_LONG).show();return;}
-        if(Build.VERSION.SDK_INT>=29&&MODEL_NAME.equals(installedModelName)){backupOfficial();return;}
+        if(Build.VERSION.SDK_INT>=29&&(MODEL_NAME.equals(installedModelName)||QUALITY_NAME.equals(installedModelName))){backupOfficial();return;}
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE)
-            .putExtra(Intent.EXTRA_TITLE,MODEL_NAME.equals(installedModelName)?ModelVault.FILE_NAME:"MehirAI.gguf");
+            .putExtra(Intent.EXTRA_TITLE,QUALITY_NAME.equals(installedModelName)?ModelVault.QUALITY_FILE:ModelVault.FILE_NAME);
         startActivityForResult(i,9);
     }
     private void backupOfficial(){
         if(busy||!model.isFile())return;
         begin("Kalıcı model yedeği kopyalanıyor...",()->{
             try{
-                vault.archive(model,this::ensureNotCanceled,this::backupProgress);
+                vault.archive(model,this::ensureNotCanceled,this::backupProgress,QUALITY_NAME.equals(installedModelName));
                 ui(()->{idle();status.setText(R.string.model_backup_present);});
             }catch(Exception ex){ui(()->{idle();status.setText(canceled?R.string.backup_stopped:R.string.backup_retry);});}
         });
@@ -715,13 +735,14 @@ public class MainActivity extends Activity {
         final int progress=(int)Math.min(100,100*bytes/Math.max(1,model.length()));
         ui(()->{status.setText(getString(R.string.model_backup_progress,progress));modelProgress.setVisibility(View.VISIBLE);modelProgress.setIndeterminate(false);modelProgress.setProgress(progress);});
     }
-    private void restoreModel(Uri uri,boolean official){
+    private void restoreModel(Uri uri,boolean official){restoreModel(uri,official?SHA:null);}
+    private void restoreModel(Uri uri,String expected){
         if(busy)return;
         begin("Mevcut model kopyalanıyor...",()->{
             try{
                 stopEngine();try(InputStream in=getContentResolver().openInputStream(uri)){
                     if(in==null)throw new IOException("Model dosyası açılamadı.");
-                    install(in,-1,official?SHA:null);
+                    install(in,-1,expected);
                 }
                 getPreferences(0).edit().putBoolean("model_external_source",true).apply();
                 ui(()->{idle();status.setText(R.string.model_restored);});
@@ -729,9 +750,18 @@ public class MainActivity extends Activity {
         });
     }
     private void confirmDownload(){
-        if(busy)return;new AlertDialog.Builder(this).setTitle(assistantName+" · Modeli indir")
-            .setMessage("Yaklaşık 1,57 GB yerel model internetten indirilir ve doğrulanır. Android 10+ cihazlarda İndirilenler/MehirAI konumunda kalıcı kopyası saklanır. Çalışma kopyasıyla yaklaşık 3,14 GB gerekir. Mevcut dosyan varsa Model seç ile yeniden indirmeden kullanabilirsin.")
-            .setNegativeButton("Vazgeç",null).setPositiveButton("İndir",(d,w)->startDownload()).show();
+        if(busy)return;
+        String[] profiles={"Dengeli · 1,57 GB (önerilen)","Yüksek kalite · 3,53 GB (deneysel)"};
+        new AlertDialog.Builder(this).setTitle(assistantName+" · Yerel model seç")
+            .setItems(profiles,(d,index)->{
+                boolean quality=index==1;
+                android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
+                android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();am.getMemoryInfo(mem);
+                if(quality&&mem.totalMem<5_000_000_000L){Toast.makeText(this,"Bu cihazda yüksek kalite modeli için fiziksel bellek yetersiz.",Toast.LENGTH_LONG).show();return;}
+                new AlertDialog.Builder(this).setTitle(profiles[index])
+                    .setMessage(quality?"3,53 GB model indirilir ve SHA-256 ile doğrulanır. Daha yüksek zekâ kapasitesi, daha yavaş yanıt ve daha büyük RAM gereksinimi. Bu cihazda akıcılık garantisi yoktur. Ayrı kalıcı yedekle yaklaşık 7,06 GB depolama gerekir; mevcut dengeli yedek silinmez.":"1,57 GB model doğrulanarak indirilir. Çalışma kopyası ve kalıcı yedek için yaklaşık 3,14 GB yer gerekir. İki model eşzamanlı çalışmaz.")
+                    .setNegativeButton("Vazgeç",null).setPositiveButton("İndir",(a,b)->startDownload(quality)).show();
+            }).setNegativeButton("Vazgeç",null).show();
     }
     private void pickModel(){if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"));startActivityForResult(i,7);}
     private void pickDocument(){if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,8);}
@@ -764,7 +794,7 @@ public class MainActivity extends Activity {
         setBusy(false);boolean ready=model.isFile();
         boolean standard=!ready||MODEL_NAME.equals(installedModelName);
         modelTitle.setText(getString(R.string.model_title,assistantName));
-        modelSubtitle.setText(standard?R.string.standard_model_subtitle:R.string.imported_model_subtitle);
+        if(ready&&QUALITY_NAME.equals(installedModelName))modelSubtitle.setText("Yerel yapay zekâ · 3,53 GB");else modelSubtitle.setText(standard?R.string.standard_model_subtitle:R.string.imported_model_subtitle);
         status.setText(ready?R.string.model_ready:R.string.model_missing);
         download.setText(ready?R.string.model_refresh:R.string.model_download);updateVoiceState(VoiceBridge.latestStatus());
     }
@@ -829,19 +859,19 @@ public class MainActivity extends Activity {
         if(!empty&&selectedPage==0)scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
     private void ensureNotCanceled() throws IOException { if(canceled||closed) throw new IOException("Durduruldu"); }
-    private void startDownload() {
+    private void startDownload(boolean quality) {
         begin("Yerel model indiriliyor...",()->{
             try {
                 stopEngine();
-                HttpURLConnection c=(HttpURLConnection)new URL(MODEL_URL).openConnection();
+                HttpURLConnection c=(HttpURLConnection)new URL(quality?QUALITY_URL:MODEL_URL).openConnection();
                 active=c; c.setConnectTimeout(20000); c.setReadTimeout(30000);
                 if(c.getResponseCode()!=200) throw new IOException("HTTP "+c.getResponseCode());
-                try(InputStream in=c.getInputStream()) { install(in,c.getContentLengthLong(),SHA); }
+                try(InputStream in=c.getInputStream()) { install(in,c.getContentLengthLong(),quality?QUALITY_SHA:SHA); }
                 getPreferences(0).edit().putBoolean("model_external_source",false).apply();
                 if(Build.VERSION.SDK_INT>=29){
                     try{
                         ui(()->{status.setText(R.string.model_backup_preparing);});
-                        vault.archive(model,this::ensureNotCanceled,this::backupProgress);
+                        vault.archive(model,this::ensureNotCanceled,this::backupProgress,QUALITY_NAME.equals(installedModelName));
                         ui(()->{idle();status.setText(R.string.model_backup_present);});
                     }catch(Exception backupError){ui(()->{idle();status.setText(R.string.model_backup_failed);});}
                 }else ui(()->{idle();status.setText(R.string.model_backup_reminder);});
@@ -912,7 +942,7 @@ public class MainActivity extends Activity {
             for(byte x:digest.digest())hex.append(String.format(java.util.Locale.ROOT,"%02x",x & 255));
             if(expected!=null && !expected.equals(hex.toString()))throw new IOException("Model bütünlük kontrolü başarısız.");
             if(!temp.renameTo(model))throw new IOException("Model kaydedilemedi");
-            installedModelName=SHA.equals(hex.toString())?MODEL_NAME:"imported";
+            installedModelName=SHA.equals(hex.toString())?MODEL_NAME:QUALITY_SHA.equals(hex.toString())?QUALITY_NAME:"imported";
             getPreferences(0).edit().putString("installedModelNameQ6",installedModelName).apply();
         } finally { if(temp.exists())temp.delete(); }
     }
@@ -1000,17 +1030,18 @@ public class MainActivity extends Activity {
         if(request.kind==TaskIntent.Kind.CLARIFY_MAIL){
             finishTask(input,"E-postalarını okumamı, önemli olanları raporlamamı, yoksa posta uygulamasını açmamı mı istiyorsun?");return true;
         }
-        if(ActionRouter.isInformational(norm))return false;
+        if(ActionRouter.isInformational(norm)&&AlarmCommand.parse(command).kind!=AlarmCommand.Kind.NEGATED)return false;
         if(norm.matches("(?:merhaba|selam|selamlar|günaydın|iyi akşamlar|iyi geceler)")){finishTask(input,"Merhaba! Seni dinliyorum. Nasıl yardımcı olayım?");return true;}
         if(norm.matches("(?:adın ne|ismin ne|sen kimsin|kendini tanıt|adını söyle|ismini söyle)")){
             finishTask(input,"Ben "+assistantName+". Telefonunda yerel çalışan kişisel asistanınım.");return true;
         }
         java.util.function.Consumer<String> reply=result->finishTask(input,result);
+        if(AlarmCommand.parse(command).kind!=AlarmCommand.Kind.NONE)return phone.handle(command,reply);
         return device.handle(command,reply)||phone.handle(command,reply)||assistant.handle(command,reply);
     }
     private String brandAnswer(String text,String input){
         // The model is an implementation detail, never the visible assistant identity.
-        return text.replaceAll("(?iu)\\b(?:LK\\s*Qwen|Qwen(?:3(?:\\.5)?(?:[- ]?2B)?)?)(?:\\s+Q6_K)?\\b",java.util.regex.Matcher.quoteReplacement(assistantName));
+        return text.replaceAll("(?iu)\\b(?:LK\\s*Qwen|Qwen(?:3(?:\\.5)?(?:[- ]?(?:2B|4B))?)?)(?:\\s+Q6_K)?\\b",java.util.regex.Matcher.quoteReplacement(assistantName));
     }
     private void sendMessage() {
         String input=prompt.getText().toString().trim();
@@ -1020,6 +1051,12 @@ public class MainActivity extends Activity {
         boolean task=addressed.toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).startsWith("görev:");
         String direct=task?addressed.substring(addressed.indexOf(':')+1).trim():addressed;
         if(direct.isEmpty()){finishTask(input,"Dinliyorum. Ne yapmamı istersin?");prompt.setText("");return;}
+        MessageCommand messageCommand=MessageCommand.parse(direct);
+        if(messageCommand!=null){
+            prompt.setText("");showPage(0);canceled=false;setBusy(true);
+            messageTools.run(messageCommand,result->ui(()->{if(canceled){idle();return;}finishReport(input,result);}));
+            return;
+        }
         TaskIntent intent=TaskIntent.classify(direct);
         if(ActionRouter.isCompound(direct)&&!intent.openGmail){prompt.setText("");finishTask(input,"Şimdilik tek seferde bir telefon görevi çalıştırabiliyorum. İlk komutu tek başına söyler misin?");return;}
         if(directAction(input,direct)){prompt.setText("");return;}
@@ -1113,6 +1150,12 @@ public class MainActivity extends Activity {
     private void ensureEngine()throws Exception {
         ensureNotCanceled();
         if(engine!=null&&engine.isAlive())return;
+        boolean large=QUALITY_NAME.equals(installedModelName)||model.length()>3_000_000_000L;
+        if(large){
+            android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();am.getMemoryInfo(mem);
+            if(mem.totalMem<5_000_000_000L||mem.lowMemory)throw new IOException("Yüksek kalite modeli için telefonun belleği yetersiz. Diğer uygulamaları kapat veya dengeli modeli seç.");
+        }
         try(ServerSocket socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))){port=socket.getLocalPort();}
         key=UUID.randomUUID().toString()+UUID.randomUUID().toString();
         File binary=new File(getApplicationInfo().nativeLibraryDir,"liblkqwen.so");
@@ -1120,7 +1163,7 @@ public class MainActivity extends Activity {
         File log=new File(getCacheDir(),"engine.log");
         ProcessBuilder pb=new ProcessBuilder(binary.getAbsolutePath(),"-m",model.getAbsolutePath(),
             "--host","127.0.0.1","--port",Integer.toString(port),"--api-key",key,
-            "--jinja","--alias","mehir-local","-c","4096","-t","4","-tb","4","-ngl","0","-np","1","-b","128","-ub","64","--reasoning","off");
+            "--jinja","--alias","mehir-local","-c",large?"2048":"4096","-t","4","-tb","4","-ngl","0","-np","1","-b","128","-ub","64","--reasoning","off");
         pb.directory(getFilesDir());pb.redirectErrorStream(true);pb.redirectOutput(log);
         engine=pb.start();
         for(int i=0;i<240;i++){

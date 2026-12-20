@@ -116,15 +116,22 @@ final class PhoneTools {
         dialog.setOnCancelListener(d->result.accept("Arama iptal edildi."));dialog.show();return true;
     }
     private void lookupContact(String raw,Consumer<String> result){
+        resolveNumber(raw,(name,number)->call(name,number,result),result,true);
+    }
+    void messageNumber(String raw,java.util.function.BiConsumer<String,String> found,Consumer<String> result){
+        resolveNumber(raw,found,result,false);
+    }
+    private void resolveNumber(String raw,java.util.function.BiConsumer<String,String> found,Consumer<String> result,boolean calling){
+
         String needle=baseName(raw);
-        if(needle.isEmpty()){result.accept("Kimi aramamı istersin?");return;}
-        if(spouse(needle)){
+        if(needle.isEmpty()){result.accept("Hangi kişiyi seçmemi istersin?");return;}
+        if(spouse(needle)||needle.matches("eşime|karıma|hanımıma")){
             String number=activity.getPreferences(0).getString("spouse_phone","");
-            if(number.isEmpty())configureSpouse(true,result);
-            else call(spouseName(),number,result);
+            if(number.isEmpty()){if(calling)configureSpouse(true,result);else result.accept("Önce Ayarlar > Eşimi tanımla alanından eşini seç.");}
+            else found.accept(spouseName(),number);
             return;
         }
-        if(!safeNumber(raw).isEmpty()){call("Belirtilen numara",raw,result);return;}
+        if(!safeNumber(raw).isEmpty()){found.accept("Belirtilen numara",safeNumber(raw));return;}
         // Common Turkish possessive forms; exact names always take precedence.
         String alias=needle;
         if(needle.equals("annemi"))alias="anne";
@@ -132,7 +139,7 @@ final class PhoneTools {
         final String wanted=alias;
         permission(Manifest.permission.READ_CONTACTS,CONTACTS_REQUEST,()->{
             LinkedHashMap<String,String> exact=new LinkedHashMap<>(),inflected=new LinkedHashMap<>(),partial=new LinkedHashMap<>();
-            String stem=wanted.replaceAll("(?:y?[ıiuü])$","");
+            String stem=wanted.replaceAll("(?:y?[ıiuüae])$","");
             try(Cursor c=activity.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,ContactsContract.CommonDataKinds.Phone.NUMBER},null,null,null)){
                 if(c!=null)while(c.moveToNext()){
@@ -147,11 +154,11 @@ final class PhoneTools {
             LinkedHashMap<String,String> matches=!exact.isEmpty()?exact:!inflected.isEmpty()?inflected:partial;
             if(matches.isEmpty()){result.accept("Rehberde '"+raw+"' bulunamadı. Tam kişi adını yaz.");return;}
             ArrayList<String> numbers=new ArrayList<>(matches.keySet());
-            if(numbers.size()==1){call(matches.get(numbers.get(0)),numbers.get(0),result);return;}
+            if(numbers.size()==1){found.accept(matches.get(numbers.get(0)),numbers.get(0));return;}
             String[] labels=new String[numbers.size()];
             for(int k=0;k<labels.length;k++){String n=numbers.get(k);labels[k]=matches.get(n)+"  •  "+n;}
-            AlertDialog d=new AlertDialog.Builder(activity).setTitle("Hangi kişiyi veya numarayı arayayım?")
-                .setItems(labels,(dialog,k)->call(matches.get(numbers.get(k)),numbers.get(k),result))
+            AlertDialog d=new AlertDialog.Builder(activity).setTitle("Hangi kişiyi veya numarayı seçeyim?")
+                .setItems(labels,(dialog,k)->found.accept(matches.get(numbers.get(k)),numbers.get(k)))
                 .setNegativeButton("Vazgeç",(dialog,w)->result.accept("Arama iptal edildi.")).create();
             d.setOnCancelListener(dialog->result.accept("Arama iptal edildi."));d.show();
         },result);
@@ -191,12 +198,51 @@ final class PhoneTools {
             result.accept(time+" için "+(!days.isEmpty()?"tekrarlayan ":"")+"alarm isteği Android Saat uygulamasına gönderildi"+(days.isEmpty()?" ("+(requested<=current?"bir sonraki gün":"bugün")+")":"")+".");
         }catch(RuntimeException ex){result.accept("Saat uygulaması alarm isteğini kabul etmedi.");}
     }
+    private boolean handleAlarm(String input,Consumer<String> result){
+        AlarmCommand command=AlarmCommand.parse(input);
+        if(command.kind==AlarmCommand.Kind.NONE)return false;
+        if(command.kind==AlarmCommand.Kind.NEGATED){result.accept("Alarm ayarlarını değiştirmedim.");return true;}
+        if(command.kind==AlarmCommand.Kind.SET){setAlarm(input,result);return true;}
+        if(command.kind==AlarmCommand.Kind.CLARIFY){result.accept("Hangi alarmı ve hangi işlemi istediğini açıkça söyle. Alarm ayarlarını değiştirmedim.");return true;}
+        Intent i;
+        String reply;
+        switch(command.kind){
+            case SHOW:
+                i=new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+                reply="Alarm listesi Saat uygulamasında açılıyor.";break;
+            case SNOOZE:
+                i=new Intent(AlarmClock.ACTION_SNOOZE_ALARM);
+                Matcher delay=Pattern.compile("(?iu)([0-9]{1,3}|[\\p{L}]+(?:\\s+[\\p{L}]+)?)\\s+dakika").matcher(input);
+                int minutes=-1;
+                if(delay.find()){
+                    String duration=delay.group(1).toLowerCase(TR).trim();minutes=AlarmTime.number(duration);
+                    if(minutes<0&&duration.contains(" "))minutes=AlarmTime.number(duration.substring(duration.indexOf(' ')+1));
+                    if(minutes<1||minutes>120){result.accept("Erteleme süresi anlaşılmadı; 1–120 dakika söyle.");return true;}
+                    i.putExtra(AlarmClock.EXTRA_ALARM_SNOOZE_DURATION,minutes);
+                }
+                reply=(minutes>0?minutes+" dakika erteleme":"Erteleme")+" isteği Saat uygulamasına gönderildi. Yalnız çalan bir alarm varsa uygulanabilir.";break;
+            case CHANGE: case RECURRING_OFF:
+                i=new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+                reply="Saat uygulaması açılıyor. Android'in ortak alarm arayüzü mevcut alarmı düzenleme veya tüm tekrarlarını kapatma garantisi vermez. İstenen alarmı burada düzenle; yeni alarm kurmadım.";break;
+            case DISMISS_ALL:
+                i=new Intent(AlarmClock.ACTION_DISMISS_ALARM).putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE,AlarmClock.ALARM_SEARCH_MODE_ALL);
+                reply="Tüm aktif alarmları iptal etme isteği Saat uygulamasına gönderildi. Tekrarlayan alarmlarda yalnızca sıradaki çalışma iptal edilebilir.";break;
+            case DISMISS:
+                i=new Intent(AlarmClock.ACTION_DISMISS_ALARM);
+                if(command.time==null&&VoiceText.normalized(input).matches(".*\\b(?:calan|siradaki|sonraki)\\b.*"))i.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE,AlarmClock.ALARM_SEARCH_MODE_NEXT);
+                if(command.time!=null)i.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE,AlarmClock.ALARM_SEARCH_MODE_TIME)
+                    .putExtra(AlarmClock.EXTRA_HOUR,command.time[0]).putExtra(AlarmClock.EXTRA_MINUTES,command.time[1]);
+                reply=(command.time==null?"Seçili alarm":String.format(TR,"%02d:%02d alarmı",command.time[0],command.time[1]))+" için iptal isteği Saat uygulamasına gönderildi. Saat uygulaması eşleşme veya seçim gösterebilir; tekrarlayan alarmın sonraki günleri açık kalabilir.";break;
+            default:return false;
+        }
+        try{activity.startActivity(i);result.accept(reply);}
+        catch(RuntimeException ex){result.accept("Saat uygulaması bu komutu desteklemiyor veya açılamadı. Alarmın değiştirildiğini doğrulamadım.");}
+        return true;
+    }
     boolean handle(String input,Consumer<String> result){
         String s=norm(input);
+        if(handleAlarm(input,result))return true;
         if(ActionRouter.isInformational(s))return false;
-        if((s.contains("alarm")||s.contains("uyandır"))&&(s.contains("kur")||s.contains("ayarla")||s.contains("uyandır"))){
-            setAlarm(input,result);return true;
-        }
         if(s.startsWith("ara:")){lookupContact(input.substring(input.indexOf(':')+1).trim(),result);return true;}
         if(s.startsWith("ara ")&&s.length()<100){lookupContact(input.substring(4).trim(),result);return true;}
         if(ActionRouter.isSearch(s)||s.contains("mail")||s.contains("dosya"))return false;
