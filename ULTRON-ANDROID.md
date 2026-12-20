@@ -165,3 +165,9 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
   ve kayıt eşiğini sınar. Ses değerlendirmesine iki yeni posta/alarm
   komutu eklenmiştir; her iki yerel model, ses, regresyon, lint ve imza
   kapıları geçmeden APK önizlemesi yayımlanmaz.
+- İlk genişletilmiş ses testi 4/4 uyandırma, 0/17 yanlış uyandırma ve
+  7/8 komut doğruladı; Gmail marka adı yanlış tanındığı için yayın engellendi.
+  Özel uygulama adlarında Sherpa-ONNX'in belgelenmiş hotword başına puanı
+  ve en çok dört BPE yolu kullanılır; normal komutların puanı korunur.
+  Yemek/hediye ifadelerinin posta markasına dönüşmemesi için ek karşı
+  örnek doğrulaması eklenir. Eşikler veya önceki kabul ölçütleri gevşetilmez.

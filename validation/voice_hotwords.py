@@ -7,7 +7,11 @@ import functools, sys
 WORDS = ("alarm", "zamanlayıcı", "takvim", "hatırlatıcı", "gmail", "outlook",
          "instagram", "facebook", "whatsapp", "youtube", "telegram",
          "bluetooth", "wifi", "kamera", "galeri", "rehber", "telefon", "mesaj",
-         "bildirim", "posta", "uygulama", "ayarlar", "fener", "spotify", "chrome")
+         "bildirim", "posta", "uygulama", "ayarlar", "fener", "spotify", "chrome",
+         "twitter", "signal", "discord", "protonmail", "thunderbird", "messenger", "viber")
+BRANDS = frozenset(("gmail", "outlook", "instagram", "facebook", "whatsapp",
+                    "youtube", "telegram", "spotify", "chrome", "twitter", "signal",
+                    "discord", "protonmail", "thunderbird", "messenger", "viber"))
 
 HOURS = ("bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on", "on bir", "on iki")
 HOUR_DATIVE = ("bire", "ikiye", "üçe", "dörde", "beşe", "altıya", "yediye", "sekize", "dokuza", "ona", "on bire", "on ikiye")
@@ -34,10 +38,15 @@ def generate(tokens, output):
             t=target[:i]
             if t in vocab:
                 for rest in seg(target[i:]): out.append((t,)+rest)
-        return sorted(out,key=lambda x:(len(x),x))[:2]
+        return sorted(out,key=lambda x:(len(x),x))[:4]
     rows=[]
     for word in WORDS + CLOCK_PHRASES + ACTION_PHRASES:
-        for row in seg("▁"+word.replace(" ","▁")): rows.append(" ".join(row))
+        # Proper names often use multiple valid subword sequences in Turkish speech.
+        # Use native Sherpa score notation, not transcript substitutions. The
+        # stronger prior is limited to app names, never ordinary command verbs.
+        is_brand=word in BRANDS
+        for row in seg("▁"+word.replace(" ","▁"))[:4 if is_brand else 2]:
+            rows.append(" ".join(row)+(" :3.0" if is_brand else ""))
     Path(output).write_text("\n".join(dict.fromkeys(rows))+"\n")
     print("Native assistant vocabulary:",len(rows),"BPE entries",flush=True)
 if __name__=="__main__": generate(sys.argv[1],sys.argv[2])
