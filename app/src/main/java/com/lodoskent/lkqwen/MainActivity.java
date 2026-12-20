@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
     private OutlookReporter outlook;
     private boolean busy;
     private ReminderTime.Result pendingReminder;
+    private boolean pendingReminderPermission,wakeRestoreAttempted;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -92,6 +93,7 @@ public class MainActivity extends Activity {
         }catch(Exception ignored){}
         phone=new PhoneTools(this);messageTools=new MessageTools(this,phone);
         gmail=new GmailReporter(this);outlook=new OutlookReporter(this);
+        restoreReminderDraft();
         buildInterface();
         assistant=new MobileAssistant(this, message->status.setText(message));
         updateVoiceButton();
@@ -383,6 +385,7 @@ public class MainActivity extends Activity {
         if(voiceState==null)return;
         boolean wake=VoiceService.wakeRunning, running=VoiceService.running;
         String title=VoiceService.enrolling?"Uyandırma testi":wake?"Uyandırma açık · "+wakePhrase():"Uyandırma kapalı · Etkinleştirmek için dokun";
+        if(!wake&&getPreferences(0).getBoolean("wake_enabled",false))title="Uyandırma seçili · Hizmet çalışmıyor";
         boolean showStatus=running||state.startsWith("Yerel ses motoru açılamadı")||state.startsWith("Android mikrofon")||state.startsWith("Mikrofon izni")||state.startsWith("Uyandırma tanıtımı")||state.startsWith("Uyandırma için");
         voiceState.setText(showStatus&&!state.isEmpty()?getString(R.string.voice_status_detail,title,state):title);
         voiceState.setTextColor(wake||VoiceService.dialogueRunning?Skin.CYAN:Skin.MUTED);
@@ -404,11 +407,11 @@ public class MainActivity extends Activity {
             if(wake)getPreferences(0).edit().putBoolean("wake_enabled",true).apply();
             showPage(0);voiceState.setText(wake?R.string.wake_starting:R.string.voice_preparing);
             VoiceService.request(this,enroll?VoiceService.ENROLL:wake?VoiceService.START:VoiceService.MANUAL);
-        }catch(RuntimeException ex){getPreferences(0).edit().putBoolean("wake_enabled",false).apply();updateVoiceState("Android mikrofon hizmetini başlatamadı.");}
+        }catch(RuntimeException ex){updateVoiceState("Android mikrofon hizmetini başlatamadı.");}
     }
     private String wakePhrase(){return getPreferences(0).getString("wake_phrase","hey "+assistantName.toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).split(" ")[0]);}
     private void toggleWake(){
-        if(VoiceService.wakeRunning||VoiceService.enrolling){
+        if(VoiceService.wakeRunning||VoiceService.enrolling||getPreferences(0).getBoolean("wake_enabled",false)){
             getPreferences(0).edit().putBoolean("wake_enabled",false).apply();VoiceService.request(this,VoiceService.STOP);voiceState.setText(R.string.wake_stopping);Toast.makeText(this,"Sesle uyandırma kapatıldı.",Toast.LENGTH_SHORT).show();return;
         }
         new AlertDialog.Builder(this).setTitle("Sesle uyandırma")
@@ -424,7 +427,7 @@ public class MainActivity extends Activity {
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String phrase=t.getText().toString().trim().replaceAll("\\s+"," ");
             if(phrase.length()<3||!phrase.matches("[\\p{L}\\p{N} ]{3,48}")){t.setError("En az 3 karakterli bir kelime veya kısa ifade yaz.");return;}
-            if(!VoiceText.normalized(phrase).equals(VoiceText.normalized(wakePhrase()))){if(VoiceService.running)VoiceService.request(this,VoiceService.STOP);}
+            // Waiting service reads the changed phrase and rebuilds the keyword decoder.
             getPreferences(0).edit().putString("wake_phrase",phrase).putBoolean("wake_custom",true).apply();d.dismiss();rebuildSettings();updateVoiceState(VoiceBridge.latestStatus());Toast.makeText(this,"Uyandırma: "+phrase,Toast.LENGTH_SHORT).show();
         });
     }
@@ -464,9 +467,29 @@ public class MainActivity extends Activity {
     }
     private void setupSpecialPermissions(){
         new AlertDialog.Builder(this).setTitle("Android asistan ayarları").setItems(new String[]{
-            "Varsayılan asistanı seç","Bildirim erişimini aç","Posta uygulamalarını seç","Sesle uyandırmayı yönet"},(d,n)->{
-                if(n==0)requestAssistantRole();else if(n==1)openNotificationAccess();else if(n==2)chooseNotificationApps(true);else toggleWake();
+            "Varsayılan asistan · "+(assistantRoleHeld()?"Açık":"Ayarla"),
+            "Bildirim erişimi · "+(NotificationInbox.granted(this)?"Açık":"Ayarla"),
+            "Posta bildirim uygulamaları","Mesaj bildirim uygulamaları",
+            "Gelen kutusu uygulamaları · "+(InboxReaderService.connected()?"Açık":"Ayarla"),
+            "Alarm ve hatırlatıcı · "+(ReminderStore.ready(this)?"Hazır":"Ayarla"),
+            "Sistem ayarları · "+(android.provider.Settings.System.canWrite(this)?"Açık":"Ayarla"),
+            "Sesle uyandırmayı yönet","Android uygulama izinlerini yönet"},(d,n)->{
+                switch(n){
+                    case 0: requestAssistantRole();break;
+                    case 1: openNotificationAccess();break;
+                    case 2: chooseNotificationApps(true);break;
+                    case 3: chooseNotificationApps(false);break;
+                    case 4: chooseInboxApps();break;
+                    case 5: requestReminderPermissions();break;
+                    case 6: case 8: try{startActivity(new Intent(n==6?android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS:android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(RuntimeException ex){Toast.makeText(this,"Android ayarı açılamadı.",Toast.LENGTH_SHORT).show();}break;
+                    case 7: toggleWake();break;
+                }
             }).setNegativeButton("Tamam",null).show();
+    }
+    private boolean assistantRoleHeld(){
+        if(Build.VERSION.SDK_INT<29)return false;
+        android.app.role.RoleManager r=getSystemService(android.app.role.RoleManager.class);
+        return r!=null&&r.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)&&r.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT);
     }
     private void openNotificationAccess(){
         new AlertDialog.Builder(this).setTitle("Bildirim erişimi").setMessage("Android bildirim erişimine yalnızca sen izin verebilirsin. "+assistantName+" sadece seçtiğin uygulamaların bildirim önizlemelerini bu oturumda işler; tüm posta kutusuna erişmez ve bildirimleri internete göndermez.")
@@ -538,7 +561,7 @@ public class MainActivity extends Activity {
         for(InboxSources.App a:InboxSources.APPS)if(getPackageManager().getLaunchIntentForPackage(a.pkg)!=null)installed.add(a);
         if(installed.isEmpty()){Toast.makeText(this,"Desteklenen ve açılabilir uygulama bulunamadı.",Toast.LENGTH_SHORT).show();return;}
         String[] names=new String[installed.size()];boolean[] checked=new boolean[names.length];
-        for(int i=0;i<names.length;i++){names[i]=installed.get(i).label;checked[i]=selected.contains(installed.get(i).pkg);}
+        for(int i=0;i<names.length;i++){names[i]=installed.get(i).label;checked[i]=!InboxReaderService.configured(this)||selected.contains(installed.get(i).pkg);}
         new AlertDialog.Builder(this).setTitle("Gelen kutusu okunacak uygulamalar").setMultiChoiceItems(names,checked,(d,i,v)->checked[i]=v)
             .setNegativeButton("Vazgeç",null).setPositiveButton("Kaydet",(d,w)->{
                 Set<String> apps=new HashSet<>();for(int i=0;i<checked.length;i++)if(checked[i])apps.add(installed.get(i).pkg);
@@ -612,36 +635,56 @@ public class MainActivity extends Activity {
             try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(RuntimeException ignored){}
         }else Toast.makeText(this,"Hatırlatıcı izinleri açık.",Toast.LENGTH_SHORT).show();
     }
+    private void saveReminderDraft(ReminderTime.Result r,boolean waiting){
+        pendingReminder=r;pendingReminderPermission=waiting;
+        android.content.SharedPreferences.Editor e=getPreferences(0).edit();
+        if(r==null){e.remove("reminder_draft").apply();return;}
+        try{JSONObject o=new JSONObject();o.put("date",r.date.toString());o.put("time",r.time==null?"":r.time.toString());o.put("title",r.title);o.put("waiting",waiting);e.putString("reminder_draft",o.toString()).apply();}
+        catch(Exception ex){e.remove("reminder_draft").apply();}
+    }
+    private void restoreReminderDraft(){
+        try{String saved=getPreferences(0).getString("reminder_draft","");if(saved.isEmpty())return;
+            JSONObject o=new JSONObject(saved);String t=o.getString("time");
+            pendingReminder=new ReminderTime.Result(java.time.LocalDate.parse(o.getString("date")),t.isEmpty()?null:java.time.LocalTime.parse(t),o.getString("title"),null);
+            pendingReminderPermission=o.optBoolean("waiting",false);
+        }catch(Exception ex){saveReminderDraft(null,false);}
+    }
+    private void resumeReminderDraft(){
+        if(!pendingReminderPermission||pendingReminder==null||!pendingReminder.complete()||!ReminderStore.ready(this)||busy)return;
+        ReminderTime.Result r=pendingReminder;saveReminderDraft(null,false);
+        try{finishTask("Bekleyen hatırlatıcı",ReminderStore.schedule(this,r));}
+        catch(Exception ex){finishTask("Bekleyen hatırlatıcı","Hatırlatıcı planlanamadı: "+(ex.getMessage()==null?"Android zamanlama hatası.":ex.getMessage()));}
+    }
     private boolean handleReminder(String input,String command){
         String norm=VoiceText.normalized(command);
-        if(norm.matches("(?:hatirlatici[a-z]*|gorev[a-z]*) (?:goster|listele|oku)|hatirlaticilarim|gorevlerim")){
-            pendingReminder=null;finishTask(input,ReminderStore.list(this));return true;
+        if(norm.matches("(?:hatirlatici[a-z]*|gorev[a-z]*|planlar[a-z]*) (?:goster|listele|oku)|hatirlaticilarim|gorevlerim|planlarim")){
+            saveReminderDraft(null,false);finishTask(input,ReminderStore.list(this));return true;
         }
-        if(pendingReminder!=null&&norm.matches("iptal|vazgec|(?:hatirlaticiyi|gorevi) iptal(?: et| eder misin| edebilir misin)?")){pendingReminder=null;finishTask(input,"Hatırlatıcı isteği iptal edildi.");return true;}
+        if(pendingReminder!=null&&norm.matches("iptal|vazgec|(?:hatirlaticiyi|gorevi|plani) iptal(?: et| eder misin| edebilir misin)?")){saveReminderDraft(null,false);finishTask(input,"Hatırlatıcı isteği iptal edildi.");return true;}
         ReminderCommand cancelRequest=ReminderCommand.cancel(command);
         if(cancelRequest!=null){
-            pendingReminder=null;
+            saveReminderDraft(null,false);
             try{finishTask(input,ReminderStore.cancel(this,cancelRequest));}
             catch(RuntimeException ex){finishTask(input,"Hatırlatıcı iptal işlemi tamamlanamadı. Listeyi kontrol et.");}
             return true;
         }
         ReminderTime.Result result=null;
-        if(pendingReminder!=null&&(!ReminderTime.requested(command)||norm.matches("hatirlaticiyi kaydet"))){
+        if(pendingReminder!=null&&(!ReminderTime.requested(command)||norm.matches("hatirlaticiyi kaydet|plani kaydet"))){
             if(pendingReminder.time==null){
                 java.time.LocalTime time=ReminderTime.followUpTime(command);
                 if(time!=null)result=new ReminderTime.Result(pendingReminder.date,time,pendingReminder.title,null);
-            }else if(pendingReminder.title.isEmpty()&&!ActionRouter.isInstruction(command)&&command.length()<=140)
+            }else if(norm.matches("kaydet|onayla|evet|tamam|hatirlaticiyi kaydet|plani kaydet"))result=pendingReminder;
+            else if(pendingReminder.title.isEmpty()&&!ActionRouter.isInstruction(command)&&command.length()<=140)
                 result=new ReminderTime.Result(pendingReminder.date,pendingReminder.time,command.trim(),null);
-            else if(norm.matches("kaydet|onayla|evet|tamam|hatirlaticiyi kaydet"))result=pendingReminder;
-            if(result==null)pendingReminder=null;
+            if(result==null&&!pendingReminderPermission&&!ActionRouter.isInstruction(command)){finishTask(input,"Hatırlatıcı için saati açıkça söyle veya Vazgeç de.");return true;}
         }
         if(result==null&&!ReminderTime.requested(command))return false;
         if(result==null)result=ReminderTime.parse(command,java.time.LocalDateTime.now());
-        pendingReminder=null;
+        saveReminderDraft(null,false);
         if(result.error!=null){finishTask(input,result.error);return true;}
-        if(result.time==null){pendingReminder=result;finishTask(input,result.date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu",java.util.Locale.forLanguageTag("tr-TR")))+" günü için saat kaçta hatırlatayım? Henüz planlamadım.");return true;}
-        if(result.title.isEmpty()){pendingReminder=result;finishTask(input,"Ne hatırlatmamı istiyorsun? Henüz planlamadım.");return true;}
-        if(!ReminderStore.ready(this)){pendingReminder=result;finishTask(input,"Hatırlatıcı henüz planlanmadı. Android bildirimi ve kesin alarm izinlerini açıp Kaydet de.");requestReminderPermissions();return true;}
+        if(result.time==null){saveReminderDraft(result,false);finishTask(input,result.date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu",java.util.Locale.forLanguageTag("tr-TR")))+" günü için saat kaçta hatırlatayım? Henüz planlamadım.");return true;}
+        if(result.title.isEmpty()){saveReminderDraft(result,false);finishTask(input,"Ne hatırlatmamı istiyorsun? Henüz planlamadım.");return true;}
+        if(!ReminderStore.ready(this)){saveReminderDraft(result,true);finishTask(input,"Hatırlatıcı henüz planlanmadı. Android erişimlerini açtığında isteğin otomatik tamamlanacak.");requestReminderPermissions();return true;}
         try{finishTask(input,ReminderStore.schedule(this,result));}catch(Exception e){finishTask(input,"Hatırlatıcı planlanamadı: "+(e.getMessage()==null?"Android zamanlama hatası.":e.getMessage()));}
         return true;
     }
@@ -707,9 +750,9 @@ public class MainActivity extends Activity {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String value=name.getText().toString().trim().replaceAll("\\s+"," ");
             if(value.isEmpty()||!value.matches("[\\p{L}\\p{N} ._-]{1,32}")){name.setError("1–32 karakterli isim yaz; harf, rakam, boşluk, nokta veya tire kullanılabilir.");return;}
-            String oldPhrase=wakePhrase();assistantName=value;android.content.SharedPreferences.Editor edit=getPreferences(0).edit().putString("assistant_name",value);
+            assistantName=value;android.content.SharedPreferences.Editor edit=getPreferences(0).edit().putString("assistant_name",value);
             if(!getPreferences(0).getBoolean("wake_custom",false))edit.putString("wake_phrase","hey "+value.toLowerCase(java.util.Locale.forLanguageTag("tr-TR")).split(" ")[0]);edit.apply();
-            if(!VoiceText.normalized(oldPhrase).equals(VoiceText.normalized(wakePhrase()))){if(VoiceService.running)VoiceService.request(this,VoiceService.STOP);}
+            // Do not turn off the user’s wake preference when renaming the assistant.
             brandTitle.setText(value);modelTitle.setText(getString(R.string.model_title,value));historyRevision++;render("");dialog.dismiss();rebuildSettings();updateVoiceState(VoiceBridge.latestStatus());
             Toast.makeText(this,"Asistanın yeni adı: "+value,Toast.LENGTH_SHORT).show();
         });
@@ -1179,7 +1222,11 @@ public class MainActivity extends Activity {
     private String tail(File f){try(RandomAccessFile r=new RandomAccessFile(f,"r")){int n=(int)Math.min(r.length(),700);byte[] b=new byte[n];r.seek(r.length()-n);r.readFully(b);return new String(b,StandardCharsets.UTF_8);}catch(Exception e){return "";}}
     private synchronized void stopEngine(){Process p=engine;engine=null;if(p!=null)p.destroyForcibly();}
     private void cancel(){canceled=true;if(assistant!=null)assistant.stopSpeech();if(gmail!=null)gmail.cancel();if(outlook!=null)outlook.cancel();InboxReaderService.cancel();HttpURLConnection c=active;if(c!=null)c.disconnect();stopEngine();}
-    @Override protected void onResume(){super.onResume();VoiceBridge.attach(this::receiveVoice,this::updateVoiceState,()->{if(busy)cancel();if(assistant!=null)assistant.stopSpeech();});MehirNotificationListener.refresh();ReminderStore.restore(this);
+    @Override protected void onResume(){super.onResume();VoiceBridge.attach(this::receiveVoice,this::updateVoiceState,()->{if(busy)cancel();if(assistant!=null)assistant.stopSpeech();});MehirNotificationListener.refresh();ReminderStore.restore(this);resumeReminderDraft();
+        if(!wakeRestoreAttempted&&!VoiceService.running&&VoiceLifecyclePolicy.restore(getPreferences(0).getBoolean("wake_enabled",false),hasPermission(android.Manifest.permission.RECORD_AUDIO),getPreferences(0).getBoolean("neural_terms_seen",false))){
+            wakeRestoreAttempted=true;
+            try{VoiceService.request(this,VoiceService.START);}catch(RuntimeException ex){updateVoiceState("Android mikrofon hizmetini yeniden başlatamadı.");}
+        }
         if(!busy&&!setupShown&&!getPreferences(0).getBoolean("setup6_seen",false)){setupShown=true;getPreferences(0).edit().putBoolean("setup6_seen",true).apply();new AlertDialog.Builder(this).setTitle(assistantName+" · İlk kurulum").setMessage("Mikrofon, rehber ve diğer telefon erişimlerini isteğine göre tek seferde yapılandır. Uyandırma motorunu istersen ayrıca aç.").setNegativeButton("Daha sonra",null).setPositiveButton("Ayarla",(d,w)->setupPermissions()).show();}
         else if(!busy&&!getPreferences(0).getBoolean("neural_terms_seen",false)&&!setupShown){setupShown=true;voiceLicense(null);}}
     @Override protected void onPause(){VoiceBridge.detach();super.onPause();}

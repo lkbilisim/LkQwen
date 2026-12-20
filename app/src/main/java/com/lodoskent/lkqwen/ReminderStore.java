@@ -85,6 +85,7 @@ final class ReminderStore {
             JSONObject r=new JSONObject(value);if(!notifications(c).areNotificationsEnabled()||(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED))return;
             NotificationManager n=notifications(c);
             n.createNotificationChannel(new NotificationChannel(CHANNEL,"Mehir AI hatırlatıcıları",NotificationManager.IMPORTANCE_HIGH));
+            if(n.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
             PendingIntent open=PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             Notification notice=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("Hatırlatıcı").setContentText(r.optString("title")).setStyle(new Notification.BigTextStyle().bigText(r.optString("title")+"\n"+r.optString("label")))

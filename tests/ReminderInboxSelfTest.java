@@ -17,6 +17,13 @@ public final class ReminderInboxSelfTest {
         if(ReminderTime.parse("31 Şubat 2027 09:00 hatırlatıcı ekle",NOW).error==null)throw new AssertionError("invalid day");
         if(ReminderTime.parse("28 Şubat 2026 hatırlatıcı ekle",NOW).error==null)throw new AssertionError("past date");
         if(ReminderTime.parse("bugün saat 02:00 ilaç hatırlat",NOW).error==null)throw new AssertionError("past time");
+        String plan="31.12.2026 için plan kur";
+        if(!ReminderTime.requested(plan))throw new AssertionError("plan alias");
+        ReminderTime.Result draft=ReminderTime.parse(plan,NOW);eq(draft.date,LocalDate.of(2026,12,31));eq(draft.time,null);eq(draft.title,"");eq(draft.error,null);
+        date("otuz bir aralık iki bin yirmi altı saat 09:00 yılbaşı hazırlığı plan kur",LocalDate.of(2026,12,31),LocalTime.of(9,0));
+        date("3 gün sonra saat 09:00 toplantı planla",LocalDate.of(2026,12,23),LocalTime.of(9,0));
+        if(ReminderTime.requested("bana tatil planla"))throw new AssertionError("general planning is not scheduling");
+        if(ReminderTime.parse("yarın 31.12.2026 saat 09:00 plan kur",NOW).error==null)throw new AssertionError("conflicting date");
         route("WhatsApp'taki okunmamış mesajlarımı oku",TaskIntent.Kind.MESSAGES,"whatsapp");
         route("Instagram mesajlarımı özetle",TaskIntent.Kind.MESSAGES,"instagram");
         route("Telegram yeni mesajlarımı oku",TaskIntent.Kind.MESSAGES,"telegram");

@@ -229,9 +229,20 @@ final class PhoneTools {
                 reply="Tüm aktif alarmları iptal etme isteği Saat uygulamasına gönderildi. Tekrarlayan alarmlarda yalnızca sıradaki çalışma iptal edilebilir.";break;
             case DISMISS:
                 i=new Intent(AlarmClock.ACTION_DISMISS_ALARM);
-                if(command.time==null&&VoiceText.normalized(input).matches(".*\\b(?:calan|siradaki|sonraki)\\b.*"))i.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE,AlarmClock.ALARM_SEARCH_MODE_NEXT);
-                if(command.time!=null)i.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE,AlarmClock.ALARM_SEARCH_MODE_TIME)
-                    .putExtra(AlarmClock.EXTRA_HOUR,command.time[0]).putExtra(AlarmClock.EXTRA_MINUTES,command.time[1]);
+                if(command.time==null&&VoiceText.normalized(input).matches(".*\\b(?:siradaki|sonraki)\\b.*"))i.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE,AlarmClock.ALARM_SEARCH_MODE_NEXT);
+                if(command.time!=null){
+                    // ACTION_DISMISS_ALARM/TIME may select the closest alarm, even if the requested
+                    // hour is absent. Validate the actual next alarm instead of risking another one.
+                    android.app.AlarmManager am=activity.getSystemService(android.app.AlarmManager.class);
+                    android.app.AlarmManager.AlarmClockInfo next=am==null?null:am.getNextAlarmClock();
+                    java.time.LocalDateTime dateTime=next==null?null:java.time.Instant.ofEpochMilli(next.getTriggerTime()).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
+                    if(!command.matchesNext(dateTime)){
+                        try{activity.startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS));result.accept("Belirttiğin alarm sıradaki etkin alarm olarak kesin doğrulanamadı. Yanlış alarmı kapatmamak için Saat listesini açtım; hiçbir iptal isteği göndermedim.");}
+                        catch(RuntimeException ex){result.accept("Alarm doğrulanamadı. Saat uygulamasını kontrol et; hiçbir iptal isteği göndermedim.");}
+                        return true;
+                    }
+                    i.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE,AlarmClock.ALARM_SEARCH_MODE_NEXT);
+                }
                 reply=(command.time==null?"Seçili alarm":String.format(TR,"%02d:%02d alarmı",command.time[0],command.time[1]))+" için iptal isteği Saat uygulamasına gönderildi. Saat uygulaması eşleşme veya seçim gösterebilir; tekrarlayan alarmın sonraki günleri açık kalabilir.";break;
             default:return false;
         }

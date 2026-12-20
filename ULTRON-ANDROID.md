@@ -126,3 +126,12 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
   Linux CPU çalıştırma kapısı, Android lint, derleme ve APK imzası doğrulaması.
   4B fiziksel POCO performansı, üçüncü taraf uygulamaların gerçek hesabındaki
   ekran şemaları ve teslim durumu test edilmeden kararlı sürüm ilan edilmez.
+
+
+### 0.9.5 lifecycle and command correctness
+
+- Explicit wake enablement is persisted independently of the activity and service lifetime. Sticky microphone service restoration only applies to opted-in wake mode with permission and accepted local-model terms; manual speech does not restart. Closing the recent task is not an opt-out. Android force-stop, microphone restrictions, OEM process management, and locked-device action restrictions still apply.
+- Finite Turkish alarm imperatives no longer confuse relative verbs ("kurduğun", "ayarladığın") with a new creation request. For a specified time/date cancellation, target the exact reported next alarm only; if not verified, show the alarm list instead of sending a nearest-match dismissal. The native Clock determines the actual outcome.
+- Numeric/spoken plan aliases, conflicting dates, relative days with explicit time, and persisted reminder drafts are covered by deterministic checks. Once notification/exact-alarm access is enabled, a complete pending reminder resumes once. A reminder blocked by its notification channel is retained instead of marked delivered.
+- The setup checklist preselects supported standard permissions and, on explicit first-time inbox configuration, the supported installed applications. User choices (including no inbox applications) persist. Android retains control over each privileged grant. Special permission status and settings are reachable in one panel.
+- CI publication requires both live Q6 model tests and native voice diagnostics, regressions, Android build, lint and APK signature checks. Device/account-specific behavior remains a manual test requirement.

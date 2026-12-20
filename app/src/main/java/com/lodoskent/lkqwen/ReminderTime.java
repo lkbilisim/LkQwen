@@ -33,7 +33,7 @@ final class ReminderTime {
     static boolean requested(String input){
         String s=VoiceText.normalized(input);
         if(s.matches(".*\\b(?:nasil|nedir|neden|ornek|istemiyorum|hatirlatma|ekleme|kurma|silme)\\b.*"))return false;
-        return s.matches(".*\\b(?:hatirlatici[a-z]*|hatirlat(?:ir misin|abilir misin)?|hatirlatmayi|gorev(?:i)? (?:kur|planla|olustur|ekle))\\b.*");
+        return s.matches(".*\\b(?:hatirlatici[a-z]*|hatirlat(?:ir misin|abilir misin)?|hatirlatmayi|(?:gorev(?:i)?|plan(?:i)?|etkinlik) (?:kur|planla|olustur|ekle|yap|ayarla))\\b.*") || (s.matches(".*\\bplanla\\b.*") && (DATEWORD.matcher(input.toLowerCase(TR)).find()||NUMERIC.matcher(input).find()||NAMED.matcher(input.toLowerCase(TR)).find()||SPOKEN.matcher(input.toLowerCase(TR)).find()||RELATIVE.matcher(input.toLowerCase(TR)).find()));
     }
     private static Result error(String s){return new Result(null,null,"",s);}
     private static int year(String s){
@@ -56,7 +56,7 @@ final class ReminderTime {
             if(r.find()){
                 int n=AlarmTime.number(r.group(1));if(n<=0||n>365)return error("Geçerli bir süre belirt.");
                 LocalDateTime dt=r.group(2).equals("dakika")?now.plusMinutes(n):r.group(2).equals("saat")?now.plusHours(n):now.plusDays(n);
-                date=dt.toLocalDate();time=dt.toLocalTime().withSecond(0).withNano(0);dateSpan=new Span(r.start(),r.end());
+                date=dt.toLocalDate();time=r.group(2).equals("gün")?null:dt.toLocalTime().withSecond(0).withNano(0);dateSpan=new Span(r.start(),r.end());
             }else{
                 Matcher iso=YEAR_FIRST.matcher(s);
                 Matcher m=NUMERIC.matcher(s);
@@ -93,7 +93,7 @@ final class ReminderTime {
                 }
             }
             String masked=dateSpan==null?s:s.substring(0,dateSpan.start)+spaces(dateSpan.end-dateSpan.start)+s.substring(dateSpan.end);
-            if(NUMERIC.matcher(masked).find()||YEAR_FIRST.matcher(masked).find()||NAMED.matcher(masked).find()||SPOKEN.matcher(masked).find())return error("Birden fazla tarih söyledin. Tek bir tarih belirt.");
+            if(NUMERIC.matcher(masked).find()||YEAR_FIRST.matcher(masked).find()||NAMED.matcher(masked).find()||SPOKEN.matcher(masked).find()||DATEWORD.matcher(masked).find()&&dateSpan!=null)return error("Birden fazla tarih söyledin. Tek bir tarih belirt.");
             Matcher t=CLOCK.matcher(masked);
             boolean found=t.find();if(!found){t=SPOKEN_CLOCK.matcher(masked);found=t.find();}
             if(found){
@@ -109,9 +109,10 @@ final class ReminderTime {
             StringBuilder subject=new StringBuilder(raw.trim());
             ArrayList<Span> spans=new ArrayList<>();if(dateSpan!=null)spans.add(dateSpan);if(timeSpan!=null)spans.add(timeSpan);
             spans.sort((a,b)->Integer.compare(b.start,a.start));for(Span sp:spans)subject.replace(sp.start,sp.end," ");
-            String title=subject.toString().replaceAll("(?iu)\\b(?:lütfen|bana|o gün|tarihinde|tarihine)\\b"," ")
-                .replaceAll("(?iu)\\b(?:hatırlatıcı(?:sı|yı|mı)?(?:\\s+(?:ekle|kur|oluştur|ayarla))?|hatırlat(?:ır mısın|abilir misin)?|hatırlatmayı|görev(?:i)?\\s+(?:kur|planla|oluştur|ekle))\\b"," ")
+            String title=subject.toString().replaceAll("(?iuU)\\b(?:lütfen|bana|o gün|tarihinde|tarihine)\\b"," ")
+                .replaceAll("(?iuU)\\b(?:hatırlatıcı(?:sı|yı|mı)?(?:\\s+(?:ekle|kur|oluştur|ayarla))?|hatırlat(?:ır mısın|abilir misin)?|hatırlatmayı|(?:görev(?:i)?|plan(?:ı)?|etkinlik)\\s+(?:kur|planla|oluştur|ekle|yap|ayarla)|planla)\\b"," ")
                 .replaceAll("\\s+"," ").replaceAll("^[ ,:;.-]+|[ ,:;.!?-]+$","").trim();
+            if(title.matches("(?iuU)^(?:için|gününe|günü|tarihine)$"))title="";
             if(title.length()>140)return error("Hatırlatıcı başlığını 140 karakterden kısa söyle.");
             return new Result(date,time,title,null);
         }catch(DateTimeException|NumberFormatException ex){return error("Bu takvim tarihi veya saat geçerli değil. Tekrar söyle.");}

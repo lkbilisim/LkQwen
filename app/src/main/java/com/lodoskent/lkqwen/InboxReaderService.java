@@ -16,6 +16,7 @@ public final class InboxReaderService extends AccessibilityService {
     private Job job;
     private MessageJob messageJob;
     static Set<String> selected(Context c){return new HashSet<>(c.getSharedPreferences(PREF,MODE_PRIVATE).getStringSet("apps",Collections.emptySet()));}
+    static boolean configured(Context c){return c.getSharedPreferences(PREF,MODE_PRIVATE).contains("apps");}
     static void configure(Context c,Set<String> apps){
         Set<String> valid=new HashSet<>();for(String p:apps)if(InboxSources.byPackage(p)!=null)valid.add(p);
         c.getSharedPreferences(PREF,MODE_PRIVATE).edit().putStringSet("apps",valid).apply();

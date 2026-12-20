@@ -31,18 +31,25 @@ public final class VoiceService extends Service {
     private android.content.SharedPreferences preferences(){return getSharedPreferences("MainActivity",MODE_PRIVATE);}
     static void request(Context context,String action){
         Intent i=new Intent(context,VoiceService.class).setAction(action);
-        if(STOP.equals(action))context.stopService(i);
+        if(STOP.equals(action)){context.getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putBoolean("wake_enabled",false).apply();context.stopService(i);}
         else context.startForegroundService(i);
     }
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int id){
-        if(i==null||STOP.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
-        if(END.equals(i.getAction())){if(!alive){stopSelf();return START_NOT_STICKY;}endRequested=true;enrollRequested=false;manualRequested=false;manualRunning=false;VoiceBridge.clear();if(speech!=null)speech.stop();return START_NOT_STICKY;}
-        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY;}
+        String action=i==null?null:i.getAction();
+        if(STOP.equals(action)){preferences().edit().putBoolean("wake_enabled",false).apply();stopSelf();return START_NOT_STICKY;}
+        boolean permitted=checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
+        boolean accepted=preferences().getBoolean("neural_terms_seen",false);
+        if(action==null){
+            if(!VoiceLifecyclePolicy.restore(preferences().getBoolean("wake_enabled",false),permitted,accepted)){stopSelf();return START_NOT_STICKY;}
+            action=START;
+        }
+        if(END.equals(action)){if(!alive){stopSelf();return START_NOT_STICKY;}endRequested=true;enrollRequested=false;manualRequested=false;manualRunning=false;VoiceBridge.clear();if(speech!=null)speech.stop();return restartMode();}
+        if(!permitted||!accepted){stopSelf();return START_NOT_STICKY;}
         owner=this;speech=SpeechOutput.get(this);
-        if(START.equals(i.getAction()))wake=true;
-        if(ENROLL.equals(i.getAction())){wake=true;enrollRequested=true;enrolling=true;manualRequested=false;}
-        if(MANUAL.equals(i.getAction())){manualRequested=true;manualRunning=true;}
+        if(START.equals(action)||ENROLL.equals(action)){wake=true;preferences().edit().putBoolean("wake_enabled",true).apply();}
+        if(ENROLL.equals(action)){wake=true;enrollRequested=true;enrolling=true;manualRequested=false;}
+        if(MANUAL.equals(action)){manualRequested=true;manualRunning=true;}
         wakeRunning=wake;
         VoiceBridge.status(wake?"Uyandırma motoru hazırlanıyor...":"Yerel ses motoru hazırlanıyor...");
         try{
@@ -54,8 +61,9 @@ public final class VoiceService extends Service {
         }catch(RuntimeException ex){VoiceBridge.status("Android mikrofon hizmetini başlatamadı.");stopSelf();return START_NOT_STICKY;}
         if(!alive){alive=true;running=true;thread=new Thread(this::loop,"mehir-voice");thread.start();}
         else {lastStatus="";}
-        return START_NOT_STICKY;
+        return restartMode();
     }
+    private int restartMode(){return VoiceLifecyclePolicy.sticky(wake,preferences().getBoolean("wake_enabled",false))?START_STICKY:START_NOT_STICKY;}
     private PendingIntent openIntent(){
         return PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
@@ -315,8 +323,9 @@ public final class VoiceService extends Service {
         if(owner==this){owner=null;running=false;wakeRunning=false;dialogueRunning=false;manualRunning=false;enrolling=false;VoiceBridge.clear();if(speech!=null)speech.stop();if(!engineFailed)VoiceBridge.status(terminalStatus.isEmpty()?"Dinleme durdu.":terminalStatus);}
         AudioRecord r=activeRecord;if(r!=null)try{r.stop();}catch(Exception ignored){}
         if(thread!=null)thread.interrupt();
-        preferences().edit().putBoolean("wake_enabled",false).apply();
+        // OS teardown is not the user opting out. Keep the persisted wake preference.
         try{stopForeground(STOP_FOREGROUND_REMOVE);}catch(Exception ignored){}super.onDestroy();
     }
 }
+
 
