@@ -107,7 +107,7 @@ for name in ("seda-v0.2",):
         kw.write_text("\n".join(" ".join(s)+" @wake" for s in seg)+"\n")
         import unicodedata, gc
         def norm(t):return "".join(ch for ch in unicodedata.normalize("NFD",t.casefold()) if unicodedata.category(ch)!="Mn").replace("ı","i")
-        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"],"cmd4":["sekiz","alarm","kur"],"cmd5":["on iki","toplanti","hatirlat"],"cmd6":["hediye","al"]}
+        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"],"cmd4":["sekiz","alarm","kur"],"cmd5":["on iki","toplanti","hatirla"],"cmd6":["hediye","al"]}
         hotwords=root/"assistant-hotwords.txt"
         generate(tokens,hotwords)
         configurations=[]

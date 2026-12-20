@@ -22,6 +22,10 @@ public final class ReminderInboxSelfTest {
         ReminderTime.Result draft=ReminderTime.parse(plan,NOW);eq(draft.date,LocalDate.of(2026,12,31));eq(draft.time,null);eq(draft.title,"");eq(draft.error,null);
         date("otuz bir aralık iki bin yirmi altı saat 09:00 yılbaşı hazırlığı plan kur",LocalDate.of(2026,12,31),LocalTime.of(9,0));
         date("3 gün sonra saat 09:00 toplantı planla",LocalDate.of(2026,12,23),LocalTime.of(9,0));
+        if(!ReminderTime.requested("saat on iki toplantıyı hatırla"))throw new AssertionError("time-qualified remind/remember inflection");
+        date("saat on iki toplantıyı hatırla",NOW.toLocalDate(),LocalTime.NOON);
+        eq(ReminderTime.parse("saat on iki toplantıyı hatırla",NOW).title,"toplantıyı");
+        if(ReminderTime.requested("hatırla telefon numaram"))throw new AssertionError("ordinary memory is not scheduling");
         if(ReminderTime.requested("bana tatil planla"))throw new AssertionError("general planning is not scheduling");
         if(ReminderTime.parse("yarın 31.12.2026 saat 09:00 plan kur",NOW).error==null)throw new AssertionError("conflicting date");
         route("WhatsApp'taki okunmamış mesajlarımı oku",TaskIntent.Kind.MESSAGES,"whatsapp");
