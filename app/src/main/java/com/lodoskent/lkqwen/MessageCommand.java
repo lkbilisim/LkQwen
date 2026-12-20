@@ -28,7 +28,7 @@ final class MessageCommand {
             if(split>=0){subject=body.substring(0,split).trim();body=body.substring(split+1).trim();}
             if(!r.matches("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,63}"))return invalid(p);
         }
-        if(r.isEmpty()||r.length()>120||body.isEmpty()||body.length()>1800||subject.length()>160||r.matches(".*[\\r\\n\\p{Cntrl}].*"))return invalid(p);
+        if(VoiceText.normalized(r).matches("(?:"+PROVIDERS+")")||r.isEmpty()||r.length()>120||body.isEmpty()||body.length()>1800||subject.length()>160||r.matches(".*[\\r\\n\\p{Cntrl}].*"))return invalid(p);
         return new MessageCommand(p,r,subject,body,send,null);
     }
     static MessageCommand parse(String input){
@@ -51,9 +51,9 @@ final class MessageCommand {
                 return new MessageCommand(provider(m.group(1)),recipient);
         }
         m=Pattern.compile("(?isu)^(.+?)\\s+(?:sms|mesaj)\\s+(yaz|gönder)\\s*:\\s*(.+)$").matcher(s);
-        if(m.matches()&&!ActionRouter.isInformational(m.group(1)))return make("sms",m.group(1),m.group(3),m.group(2).equalsIgnoreCase("gönder"));
+        if(m.matches()&&!ActionRouter.isInformational(m.group(1))){if(!InboxSources.provider(m.group(1)).isEmpty())return invalid(InboxSources.provider(m.group(1)));return make("sms",m.group(1),m.group(3),m.group(2).equalsIgnoreCase("gönder"));}
         m=Pattern.compile("(?isu)^(.+?)\\s+(?:sms|mesaj)\\s+(yaz|gönder)\\s+(.+)$").matcher(s);
-        if(m.matches()&&!ActionRouter.isInformational(m.group(1)))return make("sms",m.group(1),m.group(3),m.group(2).equalsIgnoreCase("gönder"));
+        if(m.matches()&&!ActionRouter.isInformational(m.group(1))){if(!InboxSources.provider(m.group(1)).isEmpty())return invalid(InboxSources.provider(m.group(1)));return make("sms",m.group(1),m.group(3),m.group(2).equalsIgnoreCase("gönder"));}
         String n=VoiceText.normalized(s);
         if(n.matches(".*\\b(?:nasil|neden|ornek|yazma|gonderme|istemiyorum|degil)\\b.*"))return null;
         if(n.matches(".*\\b(?:mesaj[a-z]*|sms|e posta[a-z]*|mail[a-z]*)\\b.*")&&n.matches(".*\\b(?:yaz|gonder|hazirla)(?:\\s+.*)?$"))

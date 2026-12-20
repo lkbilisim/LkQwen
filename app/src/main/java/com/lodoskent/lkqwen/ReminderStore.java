@@ -60,6 +60,7 @@ final class ReminderStore {
     static synchronized String cancel(Context c,ReminderCommand request){
         List<JSONObject> all=records(c),matches=new ArrayList<>();
         if(all.isEmpty())return "Planlanmış hatırlatıcı yok.";
+        if(request.clarify)return "İptal edilecek hatırlatıcıyı başlığı veya sıra numarasıyla belirt. Hiçbir kayıt değiştirilmedi.\n"+list(c);
         if(request.all)matches.addAll(all);
         else if(request.target.matches("\\d{1,3}")){
             int index=Integer.parseInt(request.target)-1;

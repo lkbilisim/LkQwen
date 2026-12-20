@@ -31,6 +31,9 @@ public final class PhoneOperationsSelfTest {
         check(ReminderCommand.cancel("2 numaralı hatırlatıcıyı sil").target.equals("2"),"named number command");
         check(!ReminderCommand.cancel("Tüm aile hatırlatıcısını sil").all,"title containing all is not bulk removal");
         check(ReminderCommand.cancel("hatırlatıcı kur") == null,"schedule");
+        check(ReminderCommand.cancel("Doğum günü hatırlatıcısını iptal edebilir misin").target.equals("dogum gunu"),"polite cancel");
+        check(ReminderCommand.cancel("hatırlatıcıyı iptal et yarın 09:00").clarify,"ambiguous cancel must never become creation");
+        check(ReminderCommand.cancel("hatırlatıcıyı silme")==null,"negated cancellation");
         check(ReminderTime.parse("yarın saat 09:00 doğum günü görev oluştur",LocalDateTime.of(2026,12,20,4,0)).complete(),"task alias");
         MessageCommand w=m("WhatsApp'tan Ahmet'e mesaj yaz: Eve geliyorum, kapıyı aç");
         check(w.error==null&&w.provider.equals("whatsapp")&&w.recipient.equals("Ahmet")&&w.body.equals("Eve geliyorum, kapıyı aç")&&!w.send,"body as data");

@@ -617,7 +617,7 @@ public class MainActivity extends Activity {
         if(norm.matches("(?:hatirlatici[a-z]*|gorev[a-z]*) (?:goster|listele|oku)|hatirlaticilarim|gorevlerim")){
             pendingReminder=null;finishTask(input,ReminderStore.list(this));return true;
         }
-        if(pendingReminder!=null&&norm.matches("iptal|vazgec|hatirlaticiyi iptal et")){pendingReminder=null;finishTask(input,"Hatırlatıcı isteği iptal edildi.");return true;}
+        if(pendingReminder!=null&&norm.matches("iptal|vazgec|(?:hatirlaticiyi|gorevi) iptal(?: et| eder misin| edebilir misin)?")){pendingReminder=null;finishTask(input,"Hatırlatıcı isteği iptal edildi.");return true;}
         ReminderCommand cancelRequest=ReminderCommand.cancel(command);
         if(cancelRequest!=null){
             pendingReminder=null;

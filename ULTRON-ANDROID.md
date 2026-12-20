@@ -121,7 +121,7 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
   engellenir, bağlam 2048 token; Android düşük bellek durumu kontrol edilir.
   Kalite yedeği MehirAI-Kalite.gguf, dengeli yedek MehirAI.gguf; ikincisi
   silinmez. Dosya adı model markası içermez, model import korunur.
-- Test: PhoneOperationsSelfTest (44 kontrol), önceki TaskIntent, alarm,
+- Test: PhoneOperationsSelfTest (47 kontrol), önceki TaskIntent, alarm,
   tarih, inbox ve ActionRouter regresyonları. CI iki gerçek model için ayrı
   Linux CPU çalıştırma kapısı, Android lint, derleme ve APK imzası doğrulaması.
   4B fiziksel POCO performansı, üçüncü taraf uygulamaların gerçek hesabındaki
