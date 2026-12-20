@@ -2,7 +2,7 @@ package com.lodoskent.lkqwen;
 
 /** Command capture only; native keyword detection keeps its existing thresholds. */
 final class VoiceCapturePolicy {
-    static final int PRE_ROLL=24, ASR_BEAM=12, TAIL_SAMPLES=20000;
+    static final int PRE_ROLL=24, ASR_BEAM=16, TAIL_SAMPLES=20000;
     private VoiceCapturePolicy(){}
     static double onset(double noiseFloor,boolean playing,boolean echoCancel){
         double threshold=Math.max(220,Math.min(2600,noiseFloor*2.6+75));

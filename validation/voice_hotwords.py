@@ -45,8 +45,14 @@ def generate(tokens, output):
         # Use native Sherpa score notation, not transcript substitutions. The
         # stronger prior is limited to app names, never ordinary command verbs.
         is_brand=word in BRANDS
-        for row in seg("▁"+word.replace(" ","▁"))[:4 if is_brand else 2]:
-            rows.append(" ".join(row)+(" :3.0" if is_brand else ""))
+        app_action=word.partition(" ")[0] in BRANDS and " " in word
+        candidates=seg("▁"+word.replace(" ","▁"))
+        if is_brand:
+            print("Native app name:",word,"token paths:",len(candidates),flush=True)
+        for row in candidates[:4 if is_brand or app_action else 2]:
+            # Give complete app-qualified actions a stronger contextual prior
+            # than isolated names; unrelated Turkish speech uses the default.
+            rows.append(" ".join(row)+(" :3.2" if app_action else " :3.0" if is_brand else ""))
     Path(output).write_text("\n".join(dict.fromkeys(rows))+"\n")
     print("Native assistant vocabulary:",len(rows),"BPE entries",flush=True)
 if __name__=="__main__": generate(sys.argv[1],sys.argv[2])

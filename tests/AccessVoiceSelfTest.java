@@ -32,7 +32,7 @@ final class AccessVoiceSelfTest {
             check(VoiceCapturePolicy.threshold(noise,false,true,false)==VoiceCapturePolicy.threshold(noise,true,true,false),"playback guard");
         }
         check(VoiceCapturePolicy.quietFrames(60)>VoiceCapturePolicy.quietFrames(30),"adaptive quiet period");
-        check(VoiceCapturePolicy.PRE_ROLL==24&&VoiceCapturePolicy.ASR_BEAM==12&&VoiceCapturePolicy.TAIL_SAMPLES==20000,"production capture settings");
+        check(VoiceCapturePolicy.PRE_ROLL==24&&VoiceCapturePolicy.ASR_BEAM==16&&VoiceCapturePolicy.TAIL_SAMPLES==20000,"production capture settings");
         System.out.println("AccessVoice: opt-in matrix, provider scope, unread evidence and capture policy passed");
     }
 }

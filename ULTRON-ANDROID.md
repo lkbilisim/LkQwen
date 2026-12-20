@@ -156,7 +156,7 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
   tarama görünür, erişilebilir önizlemelerle sınırlıdır, tam kutu garantisi yok.
 - Aynı yerel Seda akustik modeli ve mevcut KWS çalışma biçimi korunur.
   Türkçe komut bağlamları (posta, mesaj, alarm, hatırlatma, iptal) genişletildi;
-  ASR beam 8→12, komut ön tamponu 360→480 ms, ses sonu kararı komut
+  ASR beam 8→16, komut ön tamponu 360→480 ms, ses sonu kararı komut
   uzunluğuna göre 800/920 ms ve sıfır ekleme 1.25 s. Başlamış konuşmada
   yumuşak heceler için daha düşük devam eşiği, yankı engeli yoksa oynatım
   koruması değişmez. KWS eşikleri, model dosyaları ve tasarım değişmedi.
@@ -171,3 +171,8 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
   ve en çok dört BPE yolu kullanılır; normal komutların puanı korunur.
   Yemek/hediye ifadelerinin posta markasına dönüşmemesi için ek karşı
   örnek doğrulaması eklenir. Eşikler veya önceki kabul ölçütleri gevşetilmez.
+- İkinci testte 8/9 komut, 3/4 uyandırma ve sıfır yanlış tetikleme
+  gözlendi. Özel adlarla birlikte gelen tam uygulama görevleri için yerel
+  bağlam puanı kullanılır; konuşma beam 16 olarak sınanır. "Gemiye gel"
+  örneği de eklenerek benzer sesli sıradan ifadenin markaya dönüşmemesi
+  kontrol edilir. Başarısız ses testi yayın engeli olarak kalır.
