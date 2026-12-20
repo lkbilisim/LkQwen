@@ -794,7 +794,7 @@ public class MainActivity extends Activity {
         setBusy(false);boolean ready=model.isFile();
         boolean standard=!ready||MODEL_NAME.equals(installedModelName);
         modelTitle.setText(getString(R.string.model_title,assistantName));
-        if(ready&&QUALITY_NAME.equals(installedModelName))modelSubtitle.setText("Yerel yapay zekâ · 3,53 GB");else modelSubtitle.setText(standard?R.string.standard_model_subtitle:R.string.imported_model_subtitle);
+        if(ready&&QUALITY_NAME.equals(installedModelName))modelSubtitle.setText(R.string.quality_model_subtitle);else modelSubtitle.setText(standard?R.string.standard_model_subtitle:R.string.imported_model_subtitle);
         status.setText(ready?R.string.model_ready:R.string.model_missing);
         download.setText(ready?R.string.model_refresh:R.string.model_download);updateVoiceState(VoiceBridge.latestStatus());
     }
