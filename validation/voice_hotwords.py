@@ -2,11 +2,16 @@
 from pathlib import Path
 import functools, sys
 
-# Common phone/domain nouns, not full commands or phrases copied from the test.
+# Common phone/domain nouns and compositional Turkish clock phrases.
+# Contextual number variants bias time expressions, not unrelated words such as "hediye".
 WORDS = ("alarm", "zamanlayıcı", "takvim", "hatırlatıcı", "gmail", "outlook",
          "instagram", "facebook", "whatsapp", "youtube", "telegram",
          "bluetooth", "wifi", "kamera", "galeri", "rehber", "telefon", "mesaj",
          "bildirim", "posta", "uygulama", "ayarlar", "fener", "spotify", "chrome")
+
+HOURS = ("bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on", "on bir", "on iki")
+HOUR_DATIVE = ("bire", "ikiye", "üçe", "dörde", "beşe", "altıya", "yediye", "sekize", "dokuza", "ona", "on bire", "on ikiye")
+CLOCK_PHRASES = tuple(f"{context} {hour}" for context in ("saat", "sabah", "akşam", "gece") for hour in HOURS + HOUR_DATIVE)
 
 def generate(tokens, output):
     vocab={s.rsplit(" ",1)[0] for s in Path(tokens).read_text().splitlines() if " " in s}
@@ -20,8 +25,9 @@ def generate(tokens, output):
                 for rest in seg(target[i:]): out.append((t,)+rest)
         return sorted(out,key=lambda x:(len(x),x))[:2]
     rows=[]
-    for word in WORDS:
-        for row in seg("▁"+word): rows.append(" ".join(row))
+    for word in WORDS + CLOCK_PHRASES:
+        for row in seg("▁"+word.replace(" ","▁")): rows.append(" ".join(row))
     Path(output).write_text("\n".join(dict.fromkeys(rows))+"\n")
     print("Native assistant vocabulary:",len(rows),"BPE entries",flush=True)
 if __name__=="__main__": generate(sys.argv[1],sys.argv[2])
+

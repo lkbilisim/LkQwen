@@ -20,6 +20,7 @@ phrases={
  "neg6":"Merhaba, bugün hava çok güzel.", "neg7":"Hey, bir dakika.",
  "neg8":"Mehir, bana yardım et.", "neg9":"Selam Nehir.",
  "cmd1":"Sabah yediye alarm kur.", "cmd2":"İsmail'i ara.", "cmd3":"Instagram uygulamasını aç.",
+ "cmd4":"Akşam sekize alarm kur.", "cmd5":"Saat on iki toplantıyı hatırlat.", "cmd6":"Hediye al.",
 }
 for idx,(key,phrase) in enumerate(phrases.items()):
     sid=idx%4
@@ -106,7 +107,7 @@ for name in ("seda-v0.2",):
         kw.write_text("\n".join(" ".join(s)+" @wake" for s in seg)+"\n")
         import unicodedata, gc
         def norm(t):return "".join(ch for ch in unicodedata.normalize("NFD",t.casefold()) if unicodedata.category(ch)!="Mn").replace("ı","i")
-        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"]}
+        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"],"cmd4":["sekiz","alarm","kur"],"cmd5":["on iki","toplanti","hatirlat"],"cmd6":["hediye","al"]}
         hotwords=root/"assistant-hotwords.txt"
         generate(tokens,hotwords)
         configurations=[]
@@ -144,4 +145,5 @@ for name in ("seda-v0.2",):
 (root/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
 passed=[x for x in report if x["positive"]==4 and x["false_positive"]==0]
 print("PASSED CANDIDATES",json.dumps(passed,ensure_ascii=False),flush=True)
-if not passed or not any(x["asr_variants"][0][2]==3 for x in passed):sys.exit(1)
+if not passed or not any(x["asr_variants"][0][2]==sum(k.startswith("cmd") for k in phrases) for x in passed):sys.exit(1)
+
