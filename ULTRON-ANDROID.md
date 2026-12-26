@@ -190,3 +190,14 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
 - Ses sentezine “Sabah altıya alarm kur” kontrolü eklendi; ses önbelleği,
   komut ve selamlama ayrımı ile mevcut yönlendirme testleri çalıştırılır.
   Gerçek POCO mikrofonu, farklı yankı ve gürültü koşulları test edilmemiştir.
+
+### 0.9.8 — Toplu uygulama seçimi
+
+- Bildirim uygulamaları, posta bildirimleri ve desteklenen telefon uygulamaları
+  seçim pencerelerine tümünü seç / seçimi temizle düğmesi eklendi.
+- Düğme ekranda görünmeyenler dahil bütün listedeki öğeleri değiştirir;
+  manuel değişiklikler düğme etiketini günceller. Seçimler Kaydet ile
+  saklanır, Vazgeç veya pencere kapatma kayıtları değiştirmez.
+- Bildirim erişimi Android tarafından ayrıca verilmelidir. Tümünü seçmek
+  listede bulunan bankacılık ve diğer hassas uygulamaları da kapsar; uygulama
+  seçimleri sonradan tek tek kaldırılabilir. Telefon üzerinde test edilmemiştir.

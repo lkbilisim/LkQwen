@@ -222,7 +222,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           mkdir -p dist
-          cp "$APK" dist/MehirAI-0.9.7-wake-capture-preview.apk
+          cp "$APK" dist/MehirAI-0.9.8-select-all-preview.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -242,11 +242,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VOICE_RESULT: ${{ needs.wake-voice.result }}
         run: |
-          TAG=v0.9.7-wake-capture-preview
+          TAG=v0.9.8-select-all-preview
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/MehirAI-0.9.7-wake-capture-preview.apk dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" dist/MehirAI-0.9.8-select-all-preview.apk dist/SHA256SUMS.txt --clobber
             gh release edit "$TAG" --notes "Both live Q6 model gates, synthetic native voice diagnostics, command regression tests, lint, build and APK signature passed. Default signed-in Android app access, opt-in advanced mail connection, first-permission request continuation, stricter unread evidence and expanded Turkish voice diagnostics. Physical POCO and account testing pending."
           else
-            gh release create "$TAG" dist/MehirAI-0.9.7-wake-capture-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.7 · Wake Capture Preview" --notes "Wake-to-command audio remains live, a bounded microphone pre-roll preserves fast speech, and distinct commands overlapping assistant speech are no longer discarded. Only assistant echo is filtered. Prior local-access features retained. Both live Q6 models, synthetic native voice diagnostics, command regression tests, lint, build and APK signature are required. Physical POCO and third-party account testing pending; prerelease." --prerelease
+            gh release create "$TAG" dist/MehirAI-0.9.8-select-all-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.8 · Select All Preview" --notes "Bulk select and clear added to notification, mail and supported inbox application selectors; cancel remains non-destructive and save persists selections. Prior wake capture and local-access features retained. Both live Q6 models, synthetic native voice diagnostics, command regression tests, lint, build and APK signature are required. Physical POCO and third-party account testing pending; prerelease." --prerelease
           fi
 

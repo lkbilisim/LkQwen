@@ -499,13 +499,38 @@ public class MainActivity extends Activity {
         if(packages.isEmpty()){Toast.makeText(this,"Seçilebilir uygulama bulunamadı.",Toast.LENGTH_SHORT).show();return;}
         String[] names=new String[packages.size()];boolean[] checked=new boolean[names.length];
         for(int i=0;i<names.length;i++){String pkg=packages.get(i);names[i]=map.get(pkg);checked[i]=selected.contains(pkg);}
-        new AlertDialog.Builder(this).setTitle(mail?"Posta uygulamalarını seç":"Bildirim uygulamalarını seç")
-            .setMultiChoiceItems(names,checked,(d,i,v)->checked[i]=v).setNegativeButton("Vazgeç",null)
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(mail?"Posta uygulamalarını seç":"Bildirim uygulamalarını seç")
+            .setMultiChoiceItems(names,checked,(d,i,v)->{checked[i]=v;updateBulkChoiceLabel((AlertDialog)d,checked);})
+            .setNeutralButton("Tümünü seç",null).setNegativeButton("Vazgeç",null)
             .setPositiveButton("Kaydet",(d,w)->{
                 Set<String> chosen=new java.util.HashSet<>();for(int i=0;i<checked.length;i++)if(checked[i])chosen.add(packages.get(i));
                 NotificationInbox.configure(this,mail,chosen);MehirNotificationListener.refresh();
                 Toast.makeText(this,"Raporlanacak "+chosen.size()+" uygulama kaydedildi.",Toast.LENGTH_SHORT).show();
-            }).show();
+            }).create();
+        setupBulkChoice(dialog,checked);
+        dialog.show();
+    }
+    /** Select all visible and off-screen items without closing or saving the dialog. */
+    private void setupBulkChoice(AlertDialog dialog,boolean[] checked){
+        dialog.setOnShowListener(ignored->{
+            updateBulkChoiceLabel(dialog,checked);
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+                boolean all=true;for(boolean item:checked)if(!item){all=false;break;}
+                boolean next=!all;
+                for(int i=0;i<checked.length;i++){
+                    checked[i]=next;
+                    dialog.getListView().setItemChecked(i,next);
+                }
+                updateBulkChoiceLabel(dialog,checked);
+            });
+        });
+    }
+    private void updateBulkChoiceLabel(AlertDialog dialog,boolean[] checked){
+        android.widget.Button button=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if(button==null)return;
+        boolean all=checked.length>0;
+        for(boolean item:checked)if(!item){all=false;break;}
+        button.setText(all?"Seçimi temizle":"Tümünü seç");
     }
     private boolean serverMailOptedIn(){return getPreferences(0).getBoolean("mail_server_opt_in",false);}
     private void openAdvancedMail(){
@@ -592,14 +617,17 @@ public class MainActivity extends Activity {
         if(installed.isEmpty()){Toast.makeText(this,"Desteklenen ve açılabilir uygulama bulunamadı.",Toast.LENGTH_SHORT).show();return;}
         String[] names=new String[installed.size()];boolean[] checked=new boolean[names.length];
         for(int i=0;i<names.length;i++){names[i]=installed.get(i).label;checked[i]=!InboxReaderService.configured(this)||selected.contains(installed.get(i).pkg);}
-        new AlertDialog.Builder(this).setTitle("Telefonumdaki uygulamalar · hesap girişi yok").setMultiChoiceItems(names,checked,(d,i,v)->checked[i]=v)
-            .setNegativeButton("Vazgeç",null).setPositiveButton("Kaydet",(d,w)->{
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Telefonumdaki uygulamalar · hesap girişi yok")
+            .setMultiChoiceItems(names,checked,(d,i,v)->{checked[i]=v;updateBulkChoiceLabel((AlertDialog)d,checked);})
+            .setNeutralButton("Tümünü seç",null).setNegativeButton("Vazgeç",null).setPositiveButton("Kaydet",(d,w)->{
                 Set<String> apps=new HashSet<>();for(int i=0;i<checked.length;i++)if(checked[i])apps.add(installed.get(i).pkg);
                 InboxReaderService.configure(this,apps);
                 if(after!=null)after.run();
                 else if(!apps.isEmpty()&&!InboxReaderService.connected())openInboxAccess();
                 else Toast.makeText(this,apps.size()+" uygulama seçildi.",Toast.LENGTH_SHORT).show();
-            }).show();
+            }).create();
+        setupBulkChoice(dialog,checked);
+        dialog.show();
     }
     private boolean selectedInboxMatches(TaskIntent request){
         for(String pkg:InboxReaderService.selected(this)){
