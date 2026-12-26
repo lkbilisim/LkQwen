@@ -74,6 +74,19 @@ final class SpeechText {
         String s=VoiceText.normalized(text==null?"":text);
         return s.matches("(?:gorusuruz|hosca kal|hoscakal|sohbeti bitir|konusmayi bitir|dinlemeyi birak|uykuya gec|oturumu kapat)");
     }
+    /** Remove a complete leading assistant greeting only, preserving the user's following words. */
+    static String withoutLeadingEcho(String heard,String spoken){
+        if(heard==null||spoken==null)return heard;
+        String[] expected=VoiceText.normalized(spoken).split(" ");
+        if(expected.length<2)return heard;
+        java.util.regex.Matcher words=java.util.regex.Pattern.compile("[\\p{L}\\p{N}]+").matcher(heard);
+        int end=0;
+        for(String word:expected){
+            if(!words.find()||!VoiceText.normalized(words.group()).equals(word))return heard;
+            end=words.end();
+        }
+        return heard.substring(end).replaceFirst("^[\\p{P}\\s]+","").trim();
+    }
     /** Reject likely loudspeaker echoes; no comparison of raw audio is persisted. */
     static boolean resemblesEcho(String heard,String spoken){
         if(heard==null||spoken==null)return false;

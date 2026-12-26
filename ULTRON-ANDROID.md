@@ -176,3 +176,17 @@ Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
   bağlam puanı kullanılır; konuşma beam 16 olarak sınanır. "Gemiye gel"
   örneği de eklenerek benzer sesli sıradan ifadenin markaya dönüşmemesi
   kontrol edilir. Başarısız ses testi yayın engeli olarak kalır.
+
+### 0.9.7 — Uyandırmadan sonra komutun kaybolması
+
+- Uyandırma algılandığında mikrofonu durdurup komut çözümleyicisini yükleme
+  ve asistanın konuşmasının bitmesini bekleme kaldırıldı. Ses kaydı sürerken
+  hazırlanan selamlama çalınır; çözümleyici, kayıt alındıktan sonra yüklenir.
+- Keyword akışından en fazla 1,2 saniyelik ses önbelleği tutulur; geç uyandırma
+  algısında kaydın başı korunur. Bellek içi önbellek kullanımdan sonra boşaltılır.
+- Asistanın selamlamasıyla çakışan farklı bir kullanıcı komutu artık otomatik
+  atılmaz. Aynı selamlama yankısı elenir; tam selamlama ile başlayan karma
+  dökümde yalnız doğrulanan selamlama öneki kaldırılır.
+- Ses sentezine “Sabah altıya alarm kur” kontrolü eklendi; ses önbelleği,
+  komut ve selamlama ayrımı ile mevcut yönlendirme testleri çalıştırılır.
+  Gerçek POCO mikrofonu, farklı yankı ve gürültü koşulları test edilmemiştir.

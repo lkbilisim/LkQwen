@@ -21,7 +21,7 @@ phrases={
  "neg8":"Mehir, bana yardım et.", "neg9":"Selam Nehir.",
  "cmd1":"Sabah yediye alarm kur.", "cmd2":"İsmail'i ara.", "cmd3":"Instagram uygulamasını aç.",
  "cmd4":"Akşam sekize alarm kur.", "cmd5":"Saat on iki toplantıyı hatırlat.", "cmd6":"Hediye al.",
- "cmd7":"Gmail gelen kutusunu oku.", "cmd8":"Sabah altı alarmını kapat.", "cmd9":"Yemeğe gel.", "cmd10":"Gemiye gel.",
+ "cmd7":"Gmail gelen kutusunu oku.", "cmd8":"Sabah altı alarmını kapat.", "cmd9":"Yemeğe gel.", "cmd10":"Gemiye gel.", "cmd11":"Sabah altıya alarm kur.",
 }
 for idx,(key,phrase) in enumerate(phrases.items()):
     sid=idx%4
@@ -108,7 +108,7 @@ for name in ("seda-v0.2",):
         kw.write_text("\n".join(" ".join(s)+" @wake" for s in seg)+"\n")
         import unicodedata, gc
         def norm(t):return "".join(ch for ch in unicodedata.normalize("NFD",t.casefold()) if unicodedata.category(ch)!="Mn").replace("ı","i")
-        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"],"cmd4":["sekiz","alarm","kur"],"cmd5":["on iki","toplanti","hatirla"],"cmd6":["hediye","al"],"cmd7":["gmail","gelen","kutu","oku"],"cmd8":["alti","alarm","kapat"],"cmd9":["yeme","gel"],"cmd10":["gemi","gel"]}
+        wordsets={"cmd1":["yedi","alarm","kur"],"cmd2":["ismail","ara"],"cmd3":["instagram","uygulama","ac"],"cmd4":["sekiz","alarm","kur"],"cmd5":["on iki","toplanti","hatirla"],"cmd6":["hediye","al"],"cmd7":["gmail","gelen","kutu","oku"],"cmd8":["alti","alarm","kapat"],"cmd9":["yeme","gel"],"cmd10":["gemi","gel"],"cmd11":["sabah","alti","alarm","kur"]}
         hotwords=root/"assistant-hotwords.txt"
         generate(tokens,hotwords)
         configurations=[]

@@ -111,10 +111,10 @@ public final class VoiceService extends Service {
         Capture(byte[] pcm,boolean overlap,String spoken){this.pcm=pcm;this.overlap=overlap;this.spoken=spoken;}
     }
     /** Longer endpoint for natural pauses; during playback use echo-aware interruption. */
-    private Capture capture(AudioRecord rec,SedaVoice model,long waitMs,boolean dialogue)throws Exception{
+    private Capture capture(AudioRecord rec,long waitMs,boolean dialogue,byte[] wakePrefix)throws Exception{
         short[] frame=new short[FRAME];ArrayDeque<short[]> pre=new ArrayDeque<>();ByteArrayOutputStream out=new ByteArrayOutputStream(16000*2*5);
         long start=SystemClock.elapsedRealtime();int voiced=0,quiet=0,frames=0,speechFrames=0;
-        boolean began=false,overlap=false,cut=false;String spoken="";
+        boolean began=false,overlap=false;String spoken="";
         while(alive&&!Thread.currentThread().isInterrupted()){
             if(endRequested||manualRequested||enrollRequested)return null;
             if(dialogue&&!unlocked())return null;
@@ -135,19 +135,17 @@ public final class VoiceService extends Service {
                 voiced=voice?voiced+1:0;
                 if(voiced>=(playing?7:3)){
                     began=true;overlap=playing;spoken=playing?speech.spoken():"";
+                    // The recognizer may detect the wake word after the command has started.
+                    // Preserve the actual buffered microphone samples, not a reconstructed phrase.
+                    if(wakePrefix!=null)out.write(wakePrefix);
+                    if(speech.active()&&!playing)speech.stop();
                     for(short[] x:pre)append(out,x,x.length);pre.clear();frames=voiced;speechFrames=voiced;quiet=0;
                 }
             }else{
                 append(out,frame,n);frames++;if(voice)speechFrames++;quiet=voice?0:quiet+1;
                 if(playing){overlap=true;if(spoken.isEmpty())spoken=speech.spoken();}
-                // With echo cancellation, check the first second of speech and stop the output
-                // when it looks like a real interruption rather than the assistant's own voice.
-                if(dialogue&&playing&&echoCancel&&!cut&&voice&&frames>=45&&frames%25==0){
-                    String partial=model.recognize(out.toByteArray());
-                    if(VoiceText.usable(partial)&&!SpeechText.resemblesEcho(partial,spoken)){
-                        speech.stop();cut=true;status("Seni dinliyorum...");
-                    }
-                }
+                // Decode only after capture ends: model loading or inference here
+                // would block microphone reads and can discard the start of a command.
                 int endpoint=VoiceCapturePolicy.quietFrames(speechFrames);int cap=1250;
                 if((quiet>=endpoint&&frames>=10)||frames>=cap){
                     if(out.size()<RATE/2||speechFrames<8)return null;
@@ -190,6 +188,8 @@ public final class VoiceService extends Service {
         boolean openedFromWake=false,wakeInitialized=false,wakeMuted=false;
         String profilePhrase=phrase();
         short[] wakeFrame=new short[1600];
+        WakeAudioBuffer wakeAudio=new WakeAudioBuffer();
+        byte[] wakePrefix=null;
         try(SedaVoice model=new SedaVoice(this)){
             status("Yerel Türkçe ses motoru hazırlanıyor...");
             speech.prewarm();
@@ -199,7 +199,7 @@ public final class VoiceService extends Service {
             try{if(AutomaticGainControl.isAvailable()){agc=AutomaticGainControl.create(rec.getAudioSessionId());if(agc!=null)agc.setEnabled(true);}}catch(Exception ignored){}
             while(alive&&state!=Mode.STOPPED){
                 if(endRequested){
-                    endRequested=false;enrollRequested=false;manualRequested=false;speech.stop();VoiceBridge.clear();
+                    endRequested=false;enrollRequested=false;manualRequested=false;wakePrefix=null;wakeAudio.clear();speech.stop();VoiceBridge.clear();
                     state=wake?Mode.WAITING:Mode.STOPPED;mode(state);
                 }
                 if(enrollRequested){
@@ -207,8 +207,9 @@ public final class VoiceService extends Service {
                     state=Mode.TEST;testUntil=SystemClock.elapsedRealtime()+30000;mode(state);
                     if(wakeInitialized)model.resetWake();
                 }else if(manualRequested){
-                    manualRequested=false;speech.stop();VoiceBridge.clear();pauseRecord(rec);
-                    model.listen();wakeInitialized=false;
+                    manualRequested=false;wakePrefix=null;wakeAudio.clear();speech.stop();VoiceBridge.clear();
+                    // Capture immediately; the recognizer will initialize after recording.
+                    resumeRecord(rec);wakeInitialized=false;
                     state=preferences().getBoolean("voice_auto",true)?Mode.DIALOGUE:Mode.DICTATION;
                     openedFromWake=false;lastTurn=SystemClock.elapsedRealtime();mode(state);
                 }
@@ -217,7 +218,7 @@ public final class VoiceService extends Service {
                     if(!wake){state=Mode.STOPPED;mode(state);continue;}
                     String configured=phrase();
                     if(!wakeInitialized||!profilePhrase.equals(configured)){
-                        pauseRecord(rec);status("Uyandırma motoru hazırlanıyor...");
+                        wakeAudio.clear();pauseRecord(rec);status("Uyandırma motoru hazırlanıyor...");
                         model.wake(configured);profilePhrase=configured;wakeInitialized=true;wakeMuted=false;
                     }
                     if(state==Mode.TEST&&SystemClock.elapsedRealtime()>testUntil){state=Mode.WAITING;mode(state);}
@@ -227,21 +228,21 @@ public final class VoiceService extends Service {
                     if(n<=0){if(!alive)break;throw new IOException("Mikrofon verisi okunamadı");}
                     if(endRequested||manualRequested||enrollRequested)continue;
                     if(speech.active()||VoiceBridge.busy){
-                        if(!wakeMuted){model.resetWake();wakeMuted=true;}continue;
+                        wakeAudio.clear();if(!wakeMuted){model.resetWake();wakeMuted=true;}continue;
                     }
                     if(wakeMuted){model.resetWake();wakeMuted=false;}
+                    // Keep a small bounded pre-roll so a fast command is not lost
+                    // if keyword detection completes after the speaker has continued.
+                    wakeAudio.add(wakeFrame,n);
                     // Exact keyword-only native decoder, no speech transcript, no model chat.
                     if(!model.detect(wakeFrame,n))continue;
                     if(!unlocked()){acknowledge(rec,"Devam etmek için telefonun kilidini aç.");state=Mode.WAITING;mode(state);continue;}
-                    state=Mode.ACKNOWLEDGING;mode(state);openedFromWake=true;pauseRecord(rec);
-                    status("Uyandırma algılandı");
-                    // Immediate feedback, then prepare the same acoustic model's ASR decoder
-                    // before saying that we are ready to accept the command.
-                    if(speech.enabled())beep();
-                    model.listen();wakeInitialized=false;
-                    acknowledge(rec,"Efendim, seni dinliyorum.");
-                    if(!alive||endRequested||manualRequested||enrollRequested)continue;
-                    if(!unlocked()){state=Mode.WAITING;mode(state);continue;}
+                    openedFromWake=true;wakePrefix=wakeAudio.drain();
+                    // Do not pause the microphone or load the recognizer before capturing:
+                    // the user may already be saying the command after the wake word.
+                    status("Seni dinliyorum...");
+                    if(speech.enabled())speech.speak("Efendim, seni dinliyorum.");
+                    wakeInitialized=false;
                     state=Mode.DIALOGUE;mode(state);lastTurn=SystemClock.elapsedRealtime();continue;
                 }
                 if((state==Mode.DIALOGUE||state==Mode.DICTATION)&&!unlocked()){
@@ -260,7 +261,8 @@ public final class VoiceService extends Service {
                 else if(VoiceBridge.busy||speech.active())status("Yanıt hazırlanıyor...");
                 else status("Seni dinliyorum...");
                 resumeRecord(rec);
-                Capture c=capture(rec,model,1500,true);
+                Capture c=capture(rec,1500,true,wakePrefix);
+                wakePrefix=null;
                 if(c==null){
                     if(state==Mode.DICTATION&&SystemClock.elapsedRealtime()-lastTurn>12000){
                         terminalStatus="Konuşma duyulmadı. Mikrofona tekrar dokun.";
@@ -273,13 +275,14 @@ public final class VoiceService extends Service {
                 String command=VoiceText.cleanTranscript(model.recognize(c.pcm));
                 if(!alive||owner!=this||endRequested||enrollRequested||manualRequested||!unlocked())continue;
                 if(c.overlap){
+                    // Remove the wake phrase before checking for a loudspeaker echo;
+                    // otherwise the retained wake prefix could disguise our greeting.
+                    String afterWake=VoiceText.afterWake(command,profilePhrase);
+                    if(afterWake!=null)command=VoiceText.cleanTranscript(afterWake);
                     if(SpeechText.resemblesEcho(command,c.spoken))continue;
-                    if(SpeechText.interruption(command)||SpeechText.endSession(command)||(echoCancel&&VoiceText.usable(command))){
-                        speech.stop();lastTurn=SystemClock.elapsedRealtime();
-                        if(SpeechText.endSession(command)){state=wake?Mode.WAITING:Mode.STOPPED;mode(state);}
-                        else status("Seni dinliyorum; devam et...");
-                    }
-                    continue;
+                    command=VoiceText.cleanTranscript(SpeechText.withoutLeadingEcho(command,c.spoken));
+                    if(!VoiceText.usable(command))continue;
+                    speech.stop();lastTurn=SystemClock.elapsedRealtime();
                 }
                 if(VoiceBridge.busy){
                     if(SpeechText.interruption(command)||SpeechText.endSession(command)){VoiceBridge.interrupt();speech.stop();lastTurn=SystemClock.elapsedRealtime();}

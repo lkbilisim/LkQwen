@@ -33,6 +33,18 @@ final class AccessVoiceSelfTest {
         }
         check(VoiceCapturePolicy.quietFrames(60)>VoiceCapturePolicy.quietFrames(30),"adaptive quiet period");
         check(VoiceCapturePolicy.PRE_ROLL==24&&VoiceCapturePolicy.ASR_BEAM==16&&VoiceCapturePolicy.TAIL_SAMPLES==20000,"production capture settings");
+        WakeAudioBuffer wake=new WakeAudioBuffer();
+        for(short i=0;i<15;i++)wake.add(new short[]{i,(short)-i},2);
+        byte[] prefix=wake.drain();
+        check(prefix.length==48,"bounded wake audio retains 12 frames");
+        check(prefix[0]==3&&prefix[1]==0,"old frames discarded");
+        check((prefix[2]&255)==253&&(prefix[3]&255)==255,"signed PCM little endian");
+        check(wake.drain().length==0,"drain clears audio");
+        check(SpeechText.withoutLeadingEcho("Efendim, seni dinliyorum. Sabah altıya alarm kur", "Efendim, seni dinliyorum.").equals("Sabah altıya alarm kur"),"greeting and command overlap");
+        check(SpeechText.withoutLeadingEcho("Sabah altıya alarm kur", "Efendim, seni dinliyorum.").equals("Sabah altıya alarm kur"),"no command rewrite");
+        check(SpeechText.resemblesEcho("seni dinliyorum","Efendim, seni dinliyorum."),"assistant echo rejected");
+        check(!SpeechText.resemblesEcho("sabah altıya alarm kur","Efendim, seni dinliyorum."),"distinct command retained");
+        check(VoiceText.afterWake("Hey Mehir sabah altıya alarm kur","hey mehir").equals("sabah altıya alarm kur"),"wake plus command");
         System.out.println("AccessVoice: opt-in matrix, provider scope, unread evidence and capture policy passed");
     }
 }
