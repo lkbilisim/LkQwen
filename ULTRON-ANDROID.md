@@ -1,203 +1,252 @@
-# Mehir AI Mobil – OpenUltron Android uyarlaması
+name: LK Qwen Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild_native:
+        description: 'Rebuild llama.cpp ARM64 from source rather than reuse the verified previous engine'
+        type: boolean
+        default: false
+  push:
+    branches: [main, ultron-android-integration]
+    paths:
+      - 'app/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'vendor/**'
+      - '.gitmodules'
+      - '*.gradle'
+      - '.github/workflows/android.yml'
+      - '.github/workflows/wake-evaluation.yml'
+      - 'validation/**'
+permissions:
+  contents: write
+concurrency:
+  group: lkqwen-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  live-model:
+    uses: ./.github/workflows/ultron-live-model.yml
+  wake-voice:
+    uses: ./.github/workflows/wake-evaluation.yml
+  build:
+    needs: [live-model, wake-voice]
+    # Always compile and lint for diagnostics; publishing remains strictly gated.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare complete pinned upstream Python package and test bridge
+        run: |
+          test "$(git -C vendor/OpenUltron rev-parse HEAD)" = c80aa57818102074798c1379539412c5e11f9794
+          python3 scripts/prepare_ultron.py vendor/OpenUltron app/build/generated/ultron-python --assets app/src/main/assets/upstream
+          PYTHONPATH=app/build/generated/ultron-python:app/src/main/python python3 tests/test_ultron_android.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Reuse verified native ARM64 engine (b12249 unchanged)
+        id: reuse
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.rebuild_native }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          DIR="$RUNNER_TEMP/lkqwen-native-cache"
+          mkdir -p "$DIR" app/src/main/jniLibs/arm64-v8a app/src/main/assets
+          if gh release download v0.2.1-q6 --pattern LKQwen-0.2.1-q6.apk --dir "$DIR" && \
+             (cd "$DIR" && printf '%s  %s\n' '752246d729b90a0b3e735e587ffcc5b454a1a9ed0e4d22a0a8546de3291f4fa4' LKQwen-0.2.1-q6.apk | sha256sum -c -) && \
+             unzip -p "$DIR/LKQwen-0.2.1-q6.apk" lib/arm64-v8a/liblkqwen.so > app/src/main/jniLibs/arm64-v8a/liblkqwen.so && \
+             unzip -p "$DIR/LKQwen-0.2.1-q6.apk" assets/llama-cpp-LICENSE.txt > app/src/main/assets/llama-cpp-LICENSE.txt && \
+             test -s app/src/main/assets/llama-cpp-LICENSE.txt && \
+             readelf -h app/src/main/jniLibs/arm64-v8a/liblkqwen.so | grep -q 'AArch64'; then
+            echo 'ok=true' >> "$GITHUB_OUTPUT"
+            echo 'Verified unchanged ARM64 native binary reused.'
+          else
+            rm -f app/src/main/jniLibs/arm64-v8a/liblkqwen.so app/src/main/assets/llama-cpp-LICENSE.txt
+            echo 'ok=false' >> "$GITHUB_OUTPUT"
+            echo 'Native reuse unavailable; rebuild from the original source tag.'
+          fi
+      - name: Android SDK
+        run: |
+          command -v sdkmanager
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Install NDK for ARM64 voice engine
+        if: steps.reuse.outputs.ok != 'true'
+        run: sdkmanager "ndk;27.2.12479018"
+      - name: Build native ARM64 inference engine
+        if: steps.reuse.outputs.ok != 'true'
+        run: |
+          git clone --depth 1 --branch b12249 https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          cmake -S "$RUNNER_TEMP/llama" -B "$RUNNER_TEMP/native" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8-a -DGGML_CPU_ALL_VARIANTS=OFF \
+            -DGGML_BACKEND_DL=OFF -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF \
+            -DLLAMA_OPENSSL=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_NUMBER=12249
+          cmake --build "$RUNNER_TEMP/native" --target llama-server -j 4
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets
+          cp "$RUNNER_TEMP/native/bin/llama-server" app/src/main/jniLibs/arm64-v8a/liblkqwen.so
+          cp "$RUNNER_TEMP/llama/LICENSE" app/src/main/assets/llama-cpp-LICENSE.txt
+          file app/src/main/jniLibs/arm64-v8a/liblkqwen.so
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d app/src/main/jniLibs/arm64-v8a/liblkqwen.so
+      - name: Bundle pinned Turkish speech recognition and keyword model
+        run: |
+          DIR=app/src/main/assets/seda
+          mkdir -p "$DIR"
+          BASE=https://huggingface.co/atasoglu/seda-v0.2/resolve/032365c4fbe10411e3ae367b5f2e8eabb0711a82
+          for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx; do
+            curl -fL --retry 3 --connect-timeout 30 --max-time 300 "$BASE/c8/$F" -o "$DIR/$F"
+            test -s "$DIR/$F"
+            curl -fL --retry 3 --connect-timeout 30 --max-time 300 "$BASE/c32/$F" -o "$DIR/command-$F"
+            test -s "$DIR/command-$F"
+          done
+          curl -fL --retry 3 "$BASE/lm/rnnlm.int8.onnx" -o "$DIR/rnnlm.int8.onnx"
+          curl -fL --retry 3 "$BASE/tokens.txt" -o "$DIR/tokens.txt"
+          python3 validation/voice_hotwords.py "$DIR/tokens.txt" "$DIR/assistant-hotwords.txt"
+          curl -fL --retry 3 "$BASE/README.md" -o "$DIR/MODEL-CARD.md"
+          curl -fL --retry 3 'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt' -o "$DIR/MODEL-LICENSE.txt"
+          printf '%s\n' 'Seda v0.2 by atasoglu — CC BY-SA 4.0' 'https://huggingface.co/atasoglu/seda-v0.2' 'Pinned upstream revision: 032365c4fbe10411e3ae367b5f2e8eabb0711a82; c8 and c32 ONNX exports of the same transducer, upstream RNN LM and tokens reused unchanged.' > "$DIR/MODEL-NOTICE.txt"
+          (cd "$DIR" && sha256sum encoder.int8.onnx decoder.onnx joiner.int8.onnx command-encoder.int8.onnx command-decoder.onnx command-joiner.int8.onnx rnnlm.int8.onnx tokens.txt assistant-hotwords.txt > SHA256SUMS.txt)
+          cat "$DIR/SHA256SUMS.txt"
+      - name: Bundle verified local neural Turkish voice
+        run: |
+          mkdir -p app/libs app/src/main/assets/neural "$RUNNER_TEMP/neural-model"
+          curl -fL --retry 3 --connect-timeout 30 --max-time 300 \
+            'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar' \
+            -o app/libs/sherpa-onnx-2.0.4.aar
+          echo '1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  app/libs/sherpa-onnx-2.0.4.aar' | sha256sum -c -
+          unzip -tq app/libs/sherpa-onnx-2.0.4.aar
+          curl -fL --retry 3 --connect-timeout 30 --max-time 300 \
+            'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2' \
+            -o "$RUNNER_TEMP/neural-model/model.tar.bz2"
+          (cd "$RUNNER_TEMP/neural-model" && echo '82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  model.tar.bz2' | sha256sum -c -)
+          tar -xjf "$RUNNER_TEMP/neural-model/model.tar.bz2" -C "$RUNNER_TEMP/neural-model"
+          DIR="$RUNNER_TEMP/neural-model/sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
+          for F in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin; do
+            test -s "$DIR/$F"
+            cp "$DIR/$F" app/src/main/assets/neural/
+          done
+          curl -fL --retry 3 --connect-timeout 30 'https://huggingface.co/Supertone/supertonic-3/resolve/main/LICENSE' -o app/src/main/assets/neural/MODEL-LICENSE.txt
+          curl -fL --retry 3 --connect-timeout 30 'https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE' -o app/src/main/assets/neural/ENGINE-LICENSE.txt
+          test -s app/src/main/assets/neural/MODEL-LICENSE.txt
+          test -s app/src/main/assets/neural/ENGINE-LICENSE.txt
+          printf '%s\n' 'Supertonic 3, Copyright (c) 2026 Supertone Inc.' 'INT8 converted/packaged by sherpa-onnx upstream; unchanged files reused in this application.' 'The model is governed by MODEL-LICENSE.txt, especially paragraph 5 and Attachment A. Use and redistribution are subject to those restrictions.' > app/src/main/assets/neural/MODEL-NOTICE.txt
+          (cd app/src/main/assets/neural && sha256sum *.onnx *.bin tts.json > SHA256SUMS.txt)
+      - name: Smoke test local Turkish speech on Linux CPU
+        run: |
+          mkdir -p "$RUNNER_TEMP/tts-test"
+          curl -fL --retry 3 --connect-timeout 30 --max-time 300 \
+            'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared.tar.bz2' \
+            -o "$RUNNER_TEMP/tts-test/engine.tar.bz2"
+          (cd "$RUNNER_TEMP/tts-test" && echo '941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0  engine.tar.bz2' | sha256sum -c -)
+          tar -xjf "$RUNNER_TEMP/tts-test/engine.tar.bz2" -C "$RUNNER_TEMP/tts-test"
+          EXE=$(find "$RUNNER_TEMP/tts-test" -type f -name sherpa-onnx-offline-tts -print -quit)
+          test -x "$EXE"
+          LIB=$(find "$RUNNER_TEMP/tts-test" -type f -name 'libonnxruntime.so*' -printf '%h\n' | head -n1)
+          DIR="$PWD/app/src/main/assets/neural"
+          LD_LIBRARY_PATH="$LIB:$LD_LIBRARY_PATH" "$EXE" \
+            --supertonic-duration-predictor="$DIR/duration_predictor.int8.onnx" \
+            --supertonic-text-encoder="$DIR/text_encoder.int8.onnx" \
+            --supertonic-vector-estimator="$DIR/vector_estimator.int8.onnx" \
+            --supertonic-vocoder="$DIR/vocoder.int8.onnx" \
+            --supertonic-tts-json="$DIR/tts.json" \
+            --supertonic-unicode-indexer="$DIR/unicode_indexer.bin" \
+            --supertonic-voice-style="$DIR/voice.bin" --sid=0 --lang=tr \
+            --output-filename="$RUNNER_TEMP/tts-test/mehir-test.wav" "Efendim, seni dinliyorum."
+          python3 -c 'import sys,wave; w=wave.open(sys.argv[1]); assert w.getnframes()>w.getframerate()//2; assert any(w.readframes(w.getnframes())); print(w.getframerate(),w.getnframes())' "$RUNNER_TEMP/tts-test/mehir-test.wav"
+      - name: Test local command routing
+        run: |
+          mkdir -p "$RUNNER_TEMP/lkqwen-tests"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/lkqwen-tests" app/src/main/java/com/lodoskent/lkqwen/ActionRouter.java app/src/main/java/com/lodoskent/lkqwen/VoiceText.java app/src/main/java/com/lodoskent/lkqwen/AlarmTime.java app/src/main/java/com/lodoskent/lkqwen/SpeechText.java tests/SpeechTextSelfTest.java tests/ActionRouterSelfTest.java tests/VoiceTextSelfTest.java tests/AlarmTimeSelfTest.java app/src/main/java/com/lodoskent/lkqwen/WakeTokens.java app/src/main/java/com/lodoskent/lkqwen/TaskIntent.java app/src/main/java/com/lodoskent/lkqwen/ReportPriority.java tests/WakeTokensSelfTest.java tests/TaskIntentSelfTest.java app/src/main/java/com/lodoskent/lkqwen/ReminderTime.java app/src/main/java/com/lodoskent/lkqwen/InboxSources.java app/src/main/java/com/lodoskent/lkqwen/InboxEvidence.java tests/ReminderInboxSelfTest.java app/src/main/java/com/lodoskent/lkqwen/AlarmCommand.java app/src/main/java/com/lodoskent/lkqwen/ReminderCommand.java app/src/main/java/com/lodoskent/lkqwen/MessageCommand.java tests/PhoneOperationsSelfTest.java app/src/main/java/com/lodoskent/lkqwen/VoiceLifecyclePolicy.java app/src/main/java/com/lodoskent/lkqwen/MailAccessPolicy.java app/src/main/java/com/lodoskent/lkqwen/VoiceCapturePolicy.java app/src/main/java/com/lodoskent/lkqwen/WakeAudioBuffer.java app/src/main/java/com/lodoskent/lkqwen/PlaybackGuard.java tests/AccessVoiceSelfTest.java
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.WakeTokensSelfTest app/src/main/assets/seda/tokens.txt
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.TaskIntentSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.PhoneOperationsSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ReminderInboxSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.AccessVoiceSelfTest
+          python3 tests/check_voice_architecture.py
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.ActionRouterSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.VoiceTextSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.AlarmTimeSelfTest
+          java -cp "$RUNNER_TEMP/lkqwen-tests" com.lodoskent.lkqwen.SpeechTextSelfTest
+      - name: Build APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Android static lint audit
+        id: lint
+        run: gradle --no-daemon :app:lintDebug
+      - name: Reject unexpected Android lint warnings
+        run: python3 tests/check_lint.py app/build/reports/lint-results-debug.xml
+      - name: Verify APK
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          unzip -tq "$APK"
+          unzip -l "$APK" | grep "lib/arm64-v8a/libpython3.11.so"
+          unzip -l "$APK" | grep "assets/upstream/LICENSE.txt"
+          unzip -l "$APK" | grep "assets/upstream/NOTICE.txt"
+          python3 - "$APK" <<'PY'
+          import io, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              entries = []
+              for name in apk.namelist():
+                  if name.startswith("assets/chaquopy/") and (name.endswith(".imy") or name.endswith(".zip")):
+                      try:
+                          with zipfile.ZipFile(io.BytesIO(apk.read(name))) as content:
+                              entries.extend(content.namelist())
+                      except zipfile.BadZipFile:
+                          pass
+              for module in ("ultron/agents/orchestrator", "ultron/tools/_stubs", "mehir_android"):
+                  assert any(module + ".py" in entry for entry in entries), module
+              print("APK contains actual upstream agent, tool executor, and Android adapter.")
+          PY
+          unzip -l "$APK" | grep 'lib/arm64-v8a/liblkqwen.so'
+          unzip -l "$APK" | grep 'lib/arm64-v8a/libsherpa-onnx-jni.so'
+          for F in encoder.int8.onnx decoder.onnx joiner.int8.onnx command-encoder.int8.onnx command-decoder.onnx command-joiner.int8.onnx rnnlm.int8.onnx tokens.txt assistant-hotwords.txt SHA256SUMS.txt MODEL-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/seda/$F"; done
+          if unzip -l "$APK" | grep -E 'libvosk.so|libmehirwhisper.so|assets/voice/whisper|assets/voice/vosk'; then echo "Retired voice engine leaked into APK"; exit 1; fi
+          for F in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin MODEL-LICENSE.txt ENGINE-LICENSE.txt MODEL-NOTICE.txt; do unzip -l "$APK" | grep "assets/neural/$F"; done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+          mkdir -p dist
+          cp "$APK" dist/MehirAI-0.9.9-playback-guard-preview.apk
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MehirAI-LKQwen-Q6-Android-ARM64
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MehirAI-Android-Lint
+          path: app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+      - name: Publish verified-build preview (not device-tested)
+        if: ${{ success() && github.ref == 'refs/heads/ultron-android-integration' && needs.live-model.result == 'success' && needs.wake-voice.result == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VOICE_RESULT: ${{ needs.wake-voice.result }}
+        run: |
+          TAG=v0.9.9-playback-guard-preview
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/MehirAI-0.9.9-playback-guard-preview.apk dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --notes "Both live Q6 model gates, synthetic native voice diagnostics, command regression tests, lint, build and APK signature passed. Default signed-in Android app access, opt-in advanced mail connection, first-permission request continuation, stricter unread evidence and expanded Turkish voice diagnostics. Physical POCO and account testing pending."
+          else
+            gh release create "$TAG" dist/MehirAI-0.9.9-playback-guard-preview.apk dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Mehir AI Mobil 0.9.9 · Playback Guard Preview" --notes "Microphone samples are discarded during assistant playback, while responses are prepared, and for 500 ms after playback to prevent self-transcription. Fast wake commands have a short head start before the spoken greeting. Speaking over the assistant is not supported. Prior bulk selection features retained. Both live Q6 models, synthetic native voice diagnostics, command regression tests, lint, build and APK signature are required. Physical POCO and third-party account testing pending; prerelease." --prerelease
+          fi
 
-Bu çalışma LkQwen'e aittir; LodosKentHost üzerindeki diğer Mehir AI projesi
-değiştirilmemiştir.
-
-## Kaynak ve bağımlılık
-- OpenUltron kaynak projesinin tamamı `vendor/OpenUltron` Git alt modülünde
-  c80aa57818102074798c1379539412c5e11f9794 commit'ine sabitlenmiştir.
-  OpenUltron, OpenJarvis'in Apache 2.0 lisanslı türevidir; ayrı ikinci bir
-  OpenJarvis motoru yüklenmez.
-- Android derlemesi tüm `src/ultron` Python paketini taşır, üç paket
-  başlatıcısında masaüstü/bulut eklentilerinin otomatik kaydını kapatır.
-  Kaynak alt modülü değiştirilmez. LICENSE ve NOTICE APK'ya da taşınır.
-- Chaquopy Android üzerinde Python 3.11; ARM64. Başka cihazda / sunucuda
-  koşan bir Python servisi gerekmez.
-- Orijinal OrchestratorAgent, ToolExecutor, AgentRegistry, ToolRegistry,
-  LoopGuard ve CalculatorTool gerçekten çalıştırılır.
-- Mevcut llama.cpp yerel ARM64 motoru ve 2B Q6_K GGUF modeli korunur.
-  Python, Java köprüsünden yalnızca cihazdaki loopback motoruna ulaşır.
-- Türkçe telefon görevleri için AndroidCommand araç adaptörü önerilen
-  komutu ActionRouter ile doğrular. İcra, gerekirse kullanıcı onayı,
-  izinler ve gerçek sonuçlar mevcut Java telefon araçları tarafından yönetilir.
-  Modelin bir araç çağrısı üretmesi işlemin icra edildiği anlamına gelmez.
-- Doğrudan tanınan telefon komutları, e-posta erişimi, özel raporlar ve
-  mikrofon/seslendirme mevcut native Android yollarını kullanmayı sürdürür.
-- Masaüstü pilotu, tray UI, PC otomasyonu, bulut sağlayıcıları ve diğer
-  desktop özellikleri kaynakta tam olarak bulunur fakat Android runtime'da
-  etkin değildir. Bunların tümü Android'e taşınmış sayılmaz.
-- Uyandırma motoru bu ilk entegrasyonda değiştirilmemiştir. Gerçek Türkçe
-  mikrofon deneyiminin ve Android arka plan davranışının doğrulanması gerekir.
-
-## Test
-`scripts/prepare_ultron.py` orijinal paketi üretir.
-`tests/test_ultron_android.py` gerçek upstream ajan/aracı Python'da çalıştırır;
-yerel model yanıtları bu sözleşme testinde simüledir. APK derlemesi, lint ve
-imza kontrolü ayrı CI kapılarıdır; fiziksel Android cihaz testi değildir.
-
-## 0.9.1 gerçek model denetimi
-0.9.0 derlenmesi, APK içeriği ve Python sözleşme testleri geçti. Ancak Linux
-CPU üzerinde gerçek Q6 modelinde hesaplama başarılıyken serbest biçimli
-Android uygulama isteği doğrulamayı geçemedi. Bu nedenle Android uygulama
-açma, kişi arama, saatli alarm ve diğer komutlar için ayrı şemalı upstream
-BaseTool adaptörleri tanımlandı. Gerçek Q6 üzerinde bu araçlara ilişkin
-model testleri artık derlemenin zorunlu önkoşuludur. Gerçek Android cihaz
-eylemleri/yetkileri ve mikrofon performansı hâlâ fiziksel test gerektirir.
-
-
-## 0.9.2 Türkçe ses / uyandırma değişikliği
-0.9.1 kullanıcının telefonunda mikrofon etkin ve bekleme durumu görünmesine
-rağmen "Hey Mehir" algılanmadı. Önceki MFCC/DTW profil eğitimi eşikleri
-tanıtım kabulünün gerçek algılamayı garanti etmediğini gösteriyordu.
-Bu yöntem ve Vosk + Whisper çift motoru çalışma zamanından kaldırıldı.
-
-- Gerçek hazır Türkçe Seda v0.2 c8 transducer (atasoglu, sabit revizyon
-  032365c4fbe10411e3ae367b5f2e8eabb0711a82), CC BY-SA 4.0, değişiklik yok.
-- Sherpa-ONNX 2.0.4 yerel anahtar kelime API ve konuşma tanıma API. Aynı
-  upstream transducer modelinin c8 (hızlı uyanma) ve c32 (komut) ONNX
-  dışa aktarımları ile upstream RNN dil modeli (0.3 ölçek) kullanılır;
-  iki ses decoder eşzamanlı yüklenmez. İki model dışa aktarımı APK
-  boyutunu büyütür; ayrı bir Vosk/Whisper motoru çalışmaz.
-- Beklemede yalnızca native KWS; genel metne çevirme çalışmaz. Herhangi bir
-  ses kaydı yazılmaz. Ayarlanabilir uyandırma ifadesi, modelin gerçek
-  BPE sözcüklerine dönüştürülür. Eski üç ses örneği gereksinimi kaldırıldı.
-- Hazır olunca kullanıcıya sesli geri bildirim, asistan konuşurken bekleme
-  motoru sıfırlanır; asistan kendi sesinden uyandırılmaz.
-- İlk fizibilite testinde tam model 4/4 sentetik "Hey Mehir" örneği,
-  0/9 yanlış uyandırma; küçük model 3/4. Tam model tercih edildi. Sonraki
-  testte negatif küme 12 ifadeye çıktı, 0 yanlış uyanma. c8 komut tanıma
-  2/3, c32 + RNN LM 3/3 sentetik komutun gerekli sözcüklerini tanıdı.
-  Bu yüzden uyanmada c8, komutlarda c32 seçildi. İkinci tekrarda alarm
-  komutu kaçırıldı; hazır native hotword sözlüğüne yaygın telefon ve
-  uygulama adları eklendi, testler bu gerçek ayarlarla yeniden çalışır.
-- Derleme, aynı sabit model ve kesin KWS ayarlarıyla gerçek sinir ağı
-  testini, Android BPE kodlama eşitliği, yerel model ve imza doğrulamasını
-  zorunlu kılar. Sintetik örnekler fiziksel cihaz performansını kanıtlamaz.
-- Mevcut zekâ modeli, OpenUltron entegrasyonu, arayüz ve telefon araçları
-  korunmuştur. Gerçek telefon mikrofonu/HyperOS arka plan kullanımı ve
-  gerçek konuşma doğruluğu ayrıca sınanmalıdır.
-
-## 0.9.3 — Gelen kutuları ve hatırlatıcılar
-- 0.9.2 ses/uyandırma/yerel model motorları, OpenUltron kodu ve görsel tasarım korunur.
-- Türkçe tarih/saat ayrıştırıcısı gerçek Android AlarmManager kullanır. İki ekran görüntüsündeki 'otuz aralık iki bin yirmi altıya' ve 'otuz on iki iki bin yirmi altı' 30 Aralık 2026 çıkar; saat eksikse sorulur. Geçmiş/geçersiz tarih reddedilir. Bildirim ve kesin alarm izni yoksa planlandığı söylenmez. Yerel kayıt yeniden başlatma sırasında tekrar kurulur.
-- Gmail IMAP READ_ONLY / PEEK ile sunucu unread (SEEN=false) araması yapar. Okunmuş iletiler yerine geçirilmez; gönderen, tarih ve sınırlı metin içeriği verilir. Kullanıcı bir kez kendi hesap bağlantısını kurar.
-- Outlook gerçek Microsoft Graph GET /me/mailFolders/inbox/messages, isRead=false ve delegated Mail.Read (offline_access) kullanır. Kullanıcı kendi public-client Entra uygulama kimliğini girer ve resmi Microsoft sayfasında onaylar. Client secret / parola istenmez, yenileme anahtarı AndroidKeyStore ile şifrelenir. Gerçek hesap bağlantısı cihazda test edilmelidir.
-- Seçili kurulu haberleşme uygulamalarında AccessibilityService sadece açık komut sırasında görünür gelen kutusu satırlarını sınırlı sayfada okur. Yalnız görünen açık okunmamış işareti raporlanır; gönderen/zaman ayrı olarak doğrulanamıyorsa bu belirtilir. Uygulamanın ekran arayüzü değişebilir; tam mesaj gövdesi, bütün gönderiler veya tam geçmiş garantisi yoktur. Mesajı açma/gönderme/silme/okundu işaretleme yapılmaz. Ekran kaydı veya arka planda veri toplama yok; parola alanları ve doğrulama kodları raporlanmaz. Kullanıcı Android'de tek seferlik erişim verir ve uygulamaları bizzat seçer.
-- Bildirim raporu ayrı araçtır; etkin bildirimler okunmamış iletiler olarak belirtilmez. Kaldırılan bildirimler önizleme listesinden kaldırılır.
-- Testler: iki ekran görüntüsü için tarih regresyonu, saat/tarih/relative/hafta günü, geçersiz/geçmiş zaman, mesajlaşma yönlendirmesi ve unread alanı kanıtı. Cihaz ve gerçek sağlayıcı hesabı testi gereklidir.
-
-- Son sentetik ses tekrarları: birinde 4/4 uyanma, 2/3 komut; diğerinde 3/4 uyanma, 2/3 komut; iki testte 0/12 yanlış uyanma. Kaynak dosyaları ve paketlenen model ayarları 0.9.2 ile birebir doğrulanırsa yalnız özellik önizlemesi üretilebilir, ana sürümün ses kapısı gevşetilmez. Başarısız ses sonucu açıkça sürüm notunda yer alır.
-
-## 0.9.4 — Görev yaşam döngüsü ve uygulama operatörü
-- Mevcut 0.9.2 ses motorları, OpenUltron alt modülü, cihaz içi llama.cpp ve
-  kullanıcı tasarımı korunur. Ayrı bilgisayar Mehir projesine dokunulmaz.
-- Alarm kurma, gösterme, iptal, tüm alarmları iptal, çalan alarmı erteleme,
-  tekrar kapatma/düzenleme ayrıştırılır; negatif/çelişkili istek yeni alarm
-  yaratmaz. Android ACTION_DISMISS_ALARM/ACTION_SNOOZE_ALARM kullanılır.
-  Saat uygulaması son sonucu bildirmeyebilir; uygulamaya istek gönderildiği
-  söylenir. Tekrarlayan alarmı tamamen devre dışı bırakma/düzenleme ortak
-  API ile garanti edilemediğinden Saat ekranı açılır, başarı uydurulmaz.
-- Yerel hatırlatıcı/görevler listelenir, kesin başlık veya liste sıra numarası
-  üzerinden silinir; birden çok eşleşme varsa seçim gerekir. Açık "tüm"
-  komutu dışında toplu silme yok. Android PendingIntent iptal edilir,
-  kalıcı kayıt kaldırılır. Telefonun gerçek saat/tarih ayrıştırıcısı korunur.
-- Seçili ve yetkilendirilen uygulamalarda gerçek AccessibilityNodeInfo
-  kullanılarak isimli konuşma açma, görünür metin okuma, boş yazma alanına
-  yazma ve ancak açık gönder komutunda doğrulanmış gönder düğmesine basma
-  desteklenir. Paket, ekran başlığı, alıcı, düzenlenebilir alan ve yazılan
-  metin doğrulanır; koordinat makrosu, parola alanı, mevcut taslağın üzerine
-  yazma, arka plan ekran kaydı veya rastgele düğme tıklama yoktur.
-  Ekran şeması değiştiğinde işlem durur. Açılan ileti uygulama tarafından
-  okundu işaretlenebilir; genel inbox taraması salt okunurdur.
-  SMS ve e-posta Android yazma intent'leri ile taslak olarak açılır;
-  gönderilmediyse açıkça belirtilir. WhatsApp ülke kodlu numara veya tanımlı
-  eş için resmî wa.me metin bağlantısı; alıcıya teslim garantisi yoktur.
-  Özel yazma/okuma kayıtları normal sohbet hafızasına aktarılmaz.
-- Ekran erişimi verilmiş ve seçili Gmail/Outlook uygulamasının açık oturumu
-  öncelikli; gerçek API posta kutusu bağlantısı isteğe bağlıdır.
-- Dengeli 2B Q6_K (1,57 GB) model korunur; isteğe bağlı 4B Q6_K (3,53 GB)
-  yüksek kalite profili eklenir. Dosyalar SHA-256 doğrulanır; iki model aynı
-  anda yüklenmez. 4B daha geniş RAM gerektirir; 5 GB fiziksel bellek altı
-  engellenir, bağlam 2048 token; Android düşük bellek durumu kontrol edilir.
-  Kalite yedeği MehirAI-Kalite.gguf, dengeli yedek MehirAI.gguf; ikincisi
-  silinmez. Dosya adı model markası içermez, model import korunur.
-- Test: PhoneOperationsSelfTest (47 kontrol), önceki TaskIntent, alarm,
-  tarih, inbox ve ActionRouter regresyonları. CI iki gerçek model için ayrı
-  Linux CPU çalıştırma kapısı, Android lint, derleme ve APK imzası doğrulaması.
-  4B fiziksel POCO performansı, üçüncü taraf uygulamaların gerçek hesabındaki
-  ekran şemaları ve teslim durumu test edilmeden kararlı sürüm ilan edilmez.
-
-
-### 0.9.5 lifecycle and command correctness
-
-- Explicit wake enablement is persisted independently of the activity and service lifetime. Sticky microphone service restoration only applies to opted-in wake mode with permission and accepted local-model terms; manual speech does not restart. Closing the recent task is not an opt-out. Android force-stop, microphone restrictions, OEM process management, and locked-device action restrictions still apply.
-- Finite Turkish alarm imperatives no longer confuse relative verbs ("kurduğun", "ayarladığın") with a new creation request. For a specified time/date cancellation, target the exact reported next alarm only; if not verified, show the alarm list instead of sending a nearest-match dismissal. The native Clock determines the actual outcome.
-- Numeric/spoken plan aliases, conflicting dates, relative days with explicit time, and persisted reminder drafts are covered by deterministic checks. Once notification/exact-alarm access is enabled, a complete pending reminder resumes once. A reminder blocked by its notification channel is retained instead of marked delivered.
-- The setup checklist preselects supported standard permissions and, on explicit first-time inbox configuration, the supported installed applications. User choices (including no inbox applications) persist. Android retains control over each privileged grant. Special permission status and settings are reachable in one panel.
-- CI publication requires both live Q6 model tests and native voice diagnostics, regressions, Android build, lint and APK signature checks. Device/account-specific behavior remains a manual test requirement.
-- The initial strict voice gate caught a Turkish hour misrecognition ("yediye" → "hediye"). Contextual number/hour phrases were added to the shared native ASR hotword generator for all twelve hour values and four time contexts; added distinct hour and ordinary gift-language validation samples. No post-transcription substitution or lowered voice acceptance threshold.
-- The expanded diagnostic recognized "saat on iki toplantıyı hatırla" instead of "hatırlat". Both inflections now route identically only in time-qualified reminder requests, verified by a production parser regression; ordinary memory commands remain separate.
-- Wider native KWS beam (16 paths rather than 8) retains more candidate token paths; detection threshold and zero-false-positive gate remain unchanged. Compilation/lint can now run for diagnostic purposes even if a model/voice gate fails; no release publication is permitted unless both gates and the build pass. Added full-list synonyms and a time-qualified clipped reminder verb regression.
-
-### 0.9.6 — Telefon oturumları ve Türkçe komut algılama
-
-- Gmail, Outlook ve desteklenen diğer uygulamaların telefondaki açık oturumu
-  normal erişim yoludur. İsteğe bağlı IMAP/Graph ayarları ayrı gelişmiş
-  menüye taşındı; önceki kayıtlı bağlantılar dahil, açık sunucu tercihi
-  verilmedikçe kullanılmaz. Uygulama seçimi ve tek seferlik Android
-  erişilebilirlik izni gerekir; ayrı hesap girişi veya parola istenmez.
-- İlk okuma komutu, ilgili uygulama seçildikten ve izin verildikten sonra
-  aynı etkinlik yaşam döngüsünde bir kez devam eder. Süre sınırı iki dakika;
-  iptal, başka komut veya süreç kapanışında bekleyen işlem silinir.
-  İzin verilmediyse gerçek erişim/okuma iddia edilmez.
-- Gelen kutusu ekranı doğrulanamadığında yalnız benzersiz ve açıkça
-  etiketlenmiş liste sekmesine geçiş denenir. Sıfır, boş veya false
-  okunmamış sayacı tek başına kanıt sayılmaz. Hassas kodlar raporlanmaz;
-  tarama görünür, erişilebilir önizlemelerle sınırlıdır, tam kutu garantisi yok.
-- Aynı yerel Seda akustik modeli ve mevcut KWS çalışma biçimi korunur.
-  Türkçe komut bağlamları (posta, mesaj, alarm, hatırlatma, iptal) genişletildi;
-  ASR beam 8→16, komut ön tamponu 360→480 ms, ses sonu kararı komut
-  uzunluğuna göre 800/920 ms ve sıfır ekleme 1.25 s. Başlamış konuşmada
-  yumuşak heceler için daha düşük devam eşiği, yankı engeli yoksa oynatım
-  koruması değişmez. KWS eşikleri, model dosyaları ve tasarım değişmedi.
-  Android cihaz üzerindeki gecikme, pil ve ortam gürültüsü etkisi ölçülmedi.
-- AccessVoiceSelfTest erişim politikası, uygulama kapsamı, okunmamış kanıtı
-  ve kayıt eşiğini sınar. Ses değerlendirmesine iki yeni posta/alarm
-  komutu eklenmiştir; her iki yerel model, ses, regresyon, lint ve imza
-  kapıları geçmeden APK önizlemesi yayımlanmaz.
-- İlk genişletilmiş ses testi 4/4 uyandırma, 0/17 yanlış uyandırma ve
-  7/8 komut doğruladı; Gmail marka adı yanlış tanındığı için yayın engellendi.
-  Özel uygulama adlarında Sherpa-ONNX'in belgelenmiş hotword başına puanı
-  ve en çok dört BPE yolu kullanılır; normal komutların puanı korunur.
-  Yemek/hediye ifadelerinin posta markasına dönüşmemesi için ek karşı
-  örnek doğrulaması eklenir. Eşikler veya önceki kabul ölçütleri gevşetilmez.
-- İkinci testte 8/9 komut, 3/4 uyandırma ve sıfır yanlış tetikleme
-  gözlendi. Özel adlarla birlikte gelen tam uygulama görevleri için yerel
-  bağlam puanı kullanılır; konuşma beam 16 olarak sınanır. "Gemiye gel"
-  örneği de eklenerek benzer sesli sıradan ifadenin markaya dönüşmemesi
-  kontrol edilir. Başarısız ses testi yayın engeli olarak kalır.
-
-### 0.9.7 — Uyandırmadan sonra komutun kaybolması
-
-- Uyandırma algılandığında mikrofonu durdurup komut çözümleyicisini yükleme
-  ve asistanın konuşmasının bitmesini bekleme kaldırıldı. Ses kaydı sürerken
-  hazırlanan selamlama çalınır; çözümleyici, kayıt alındıktan sonra yüklenir.
-- Keyword akışından en fazla 1,2 saniyelik ses önbelleği tutulur; geç uyandırma
-  algısında kaydın başı korunur. Bellek içi önbellek kullanımdan sonra boşaltılır.
-- Asistanın selamlamasıyla çakışan farklı bir kullanıcı komutu artık otomatik
-  atılmaz. Aynı selamlama yankısı elenir; tam selamlama ile başlayan karma
-  dökümde yalnız doğrulanan selamlama öneki kaldırılır.
-- Ses sentezine “Sabah altıya alarm kur” kontrolü eklendi; ses önbelleği,
-  komut ve selamlama ayrımı ile mevcut yönlendirme testleri çalıştırılır.
-  Gerçek POCO mikrofonu, farklı yankı ve gürültü koşulları test edilmemiştir.
-
-### 0.9.8 — Toplu uygulama seçimi
-
-- Bildirim uygulamaları, posta bildirimleri ve desteklenen telefon uygulamaları
-  seçim pencerelerine tümünü seç / seçimi temizle düğmesi eklendi.
-- Düğme ekranda görünmeyenler dahil bütün listedeki öğeleri değiştirir;
-  manuel değişiklikler düğme etiketini günceller. Seçimler Kaydet ile
-  saklanır, Vazgeç veya pencere kapatma kayıtları değiştirmez.
-- Bildirim erişimi Android tarafından ayrıca verilmelidir. Tümünü seçmek
-  listede bulunan bankacılık ve diğer hassas uygulamaları da kapsar; uygulama
-  seçimleri sonradan tek tek kaldırılabilir. Telefon üzerinde test edilmemiştir.

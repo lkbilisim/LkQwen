@@ -45,6 +45,15 @@ final class AccessVoiceSelfTest {
         check(SpeechText.resemblesEcho("seni dinliyorum","Efendim, seni dinliyorum."),"assistant echo rejected");
         check(!SpeechText.resemblesEcho("sabah altıya alarm kur","Efendim, seni dinliyorum."),"distinct command retained");
         check(VoiceText.afterWake("Hey Mehir sabah altıya alarm kur","hey mehir").equals("sabah altıya alarm kur"),"wake plus command");
+        PlaybackGuard guard=new PlaybackGuard();
+        check(!guard.blocked(false,false,0),"idle is open");
+        check(guard.blocked(true,false,100),"speaker blocks recognition");
+        check(guard.blocked(false,false,599),"speaker decay blocks recognition");
+        check(!guard.blocked(false,false,600),"opens after speaker decay");
+        check(guard.blocked(false,true,800),"reply preparation blocks recognition");
+        check(guard.blocked(true,false,900),"speaker refreshes guard");
+        check(guard.blocked(false,false,1399),"tail after last output");
+        check(!guard.blocked(false,false,1400),"opens after final output");
         System.out.println("AccessVoice: opt-in matrix, provider scope, unread evidence and capture policy passed");
     }
 }

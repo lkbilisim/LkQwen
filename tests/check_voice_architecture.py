@@ -11,7 +11,12 @@ assert "pauseRecord(rec)" not in detection
 assert "model.listen()" not in detection
 assert "wakeAudio.drain()" in detection
 assert "wakeAudio.add(wakeFrame,n)" in waiting
-assert "if(c.overlap)" in service and "withoutLeadingEcho(command,c.spoken)" in service
+# Playback and reply preparation cannot be fed into command recognition.
+capture=service.split("private Capture capture(",1)[1].split("private static void append",1)[0]
+assert "playbackGuard.blocked(speech.active()||speech.playing(),VoiceBridge.busy,now)" in capture
+assert "out.reset()" in capture and "wakePrefix=null;start=now" in capture
+assert "if(speech.enabled())speech.speak(" not in detection
+assert "araya girebilirsin" not in service
 assert "new KeywordSpotter" in adapter and "new OnlineRecognizer" in adapter
 for obsolete in ("WakeKeyword", "WakeProfile", "org.vosk", "libmehirwhisper", "whisperProcess"):
     assert obsolete not in service, obsolete
