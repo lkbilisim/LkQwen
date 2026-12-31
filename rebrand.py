@@ -118,12 +118,12 @@ for p in (native/'app/src/test').rglob('UpdateRulesTest.kt'):
     edit(p,lambda s:s.replace('codeWithNitish01/OpenUltron','lkbilisim/LkQwen'))
 # Preserve correct source link for licenses, independent of app update location.
 brain=native/'app/src/main/java/com/lodoskent/mehirai/BrainPlugin.kt'
-edit(brain,lambda s:s.replace('https://github.com/lkbilisim/LkQwen/blob/main/android/CREDITS.md','https://github.com/codeWithNitish01/OpenUltron/blob/881ddba9c5fd29bb017a0e80c9a455c2aa47b849/android/CREDITS.md').replace('https://github.com/lkbilisim/LkQwen#privacy','https://github.com/codeWithNitish01/OpenUltron/blob/881ddba9c5fd29bb017a0e80c9a455c2aa47b849/android/README.md#security'))
+edit(brain,lambda s:s.replace('https://github.com/lkbilisim/LkQwen/blob/main/android/CREDITS.md','https://github.com/codeWithNitish01/OpenUltron/blob/06c4a7314b424253424c27a6e8105bb7f9ceabd1/android/CREDITS.md').replace('https://github.com/lkbilisim/LkQwen#privacy','https://github.com/codeWithNitish01/OpenUltron/blob/06c4a7314b424253424c27a6e8105bb7f9ceabd1/android/README.md#security'))
 # Store complete mandatory unmodified licenses and notices inside installed APK.
 legal=front/'public/legal'; legal.mkdir(exist_ok=True)
 for source,target in [(root/'LICENSE','LICENSE.txt'),(root/'NOTICE','NOTICE.txt'),(android/'CREDITS.md','CREDITS.md')]:
     shutil.copyfile(source,legal/target)
-(legal/'MODIFICATIONS.txt').write_text('Mehir AI is a rebranded derivative of OpenUltron Android (upstream commit 881ddba9c5fd29bb017a0e80c9a455c2aa47b849). Branding, app package identity, promotional links and update channel changed. Original licenses and notices retained.\n',encoding='utf-8')
+(legal/'MODIFICATIONS.txt').write_text('Mehir AI is a rebranded derivative of OpenUltron Android (upstream commit 06c4a7314b424253424c27a6e8105bb7f9ceabd1). Branding, app package identity, promotional links and update channel changed. Original licenses and notices retained.\n',encoding='utf-8')
 # Generic M icon until a LodosKent crest file is supplied. Preserve original
 # orb / humanoid interface. Generate PNGs at the original resource dimensions.
 def png(w,h,foreground=False):

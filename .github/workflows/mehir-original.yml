@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: codeWithNitish01/OpenUltron
-          ref: 881ddba9c5fd29bb017a0e80c9a455c2aa47b849
+          ref: 06c4a7314b424253424c27a6e8105bb7f9ceabd1
           path: upstream
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -30,7 +30,11 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           command -v sdkmanager || export PATH="$ANDROID_HOME/cmdline-tools/16.0/bin:$PATH"
-          sdkmanager 'platforms;android-37' 'ndk;27.2.12479018'
+          sdkmanager 'ndk;27.2.12479018'
+          if ! sdkmanager --channel=3 'platforms;android-37' || [ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" ]; then
+            sdkmanager 'platforms;android-36'
+            echo 'MEHIR_COMPILE_SDK=36' >> "$GITHUB_ENV"
+          fi
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           rustup toolchain install stable --profile minimal
@@ -40,6 +44,9 @@ jobs:
       - name: Apply branding only
         run: |
           python3 rebrand.py upstream
+          if [ "${MEHIR_COMPILE_SDK:-37}" = 36 ]; then
+            sed -i -e 's/compileSdk = 37/compileSdk = 36/' -e 's/targetSdk = 37/targetSdk = 36/' upstream/android/src-tauri/gen/android/app/build.gradle.kts
+          fi
           git -C upstream add -N .
           git -C upstream diff --stat
           mkdir -p output
