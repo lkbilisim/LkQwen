@@ -94,13 +94,11 @@ def no_donation(s):
     assert marker in s
     return '''import { type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { useDialogFocus } from '../lib/useDialogFocus';
 export const WAYS = { upi: { id: '', qr: '', treats: ['chai'] }, usdt: { id: '', qr: '', treats: ['coffee'] } };
 export function SupportBill({ title, onClose, foot, children }: { title?: string; onClose: () => void; foot?: ReactNode; children: ReactNode }) {
-  const dialog = useDialogFocus<HTMLElement>(true);
   return (
     <div className="jv-scrim jv-tour-scrim" onClick={onClose}>
-      <section ref={dialog} tabIndex={-1} className={`jv-panel jv-bill ${foot ? 'jv-bill-footed' : ''}`} role="dialog" aria-modal="true" aria-label="Mehir AI" onClick={(e) => e.stopPropagation()}>
+      <section className={`jv-panel jv-bill ${foot ? 'jv-bill-footed' : ''}`} role="dialog" aria-modal="true" aria-label="Mehir AI" onClick={(e) => e.stopPropagation()}>
         <button className="jv-icon jv-bill-x" onClick={onClose} aria-label="Close" autoFocus><X size={18} /></button>
         <div className="jv-bill-ask">{title && <h2>{title}</h2>}<div className="jv-bill-free">{children}<button className="jv-reset" onClick={onClose}>Close</button></div></div>
         {foot && <div className="jv-bill-foot">{foot}</div>}
