@@ -1,0 +1,84 @@
+name: Mehir AI Android - original upstream
+on:
+  push:
+    branches: [mehir-android-original]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: codeWithNitish01/OpenUltron
+          ref: 881ddba9c5fd29bb017a0e80c9a455c2aa47b849
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@v3
+      - name: Install original Android build prerequisites
+        run: |
+          sdkmanager 'platforms;android-37' 'ndk;27.2.12479018'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android
+          npm install -g npm@11.19.0
+      - name: Apply branding only
+        run: |
+          python3 rebrand.py upstream
+          git -C upstream add -N .
+          git -C upstream diff --stat
+          mkdir -p output
+          git -C upstream rev-parse HEAD > output/UPSTREAM.txt
+          git -C upstream diff --binary > output/branding.diff
+      - name: Install locked frontend dependencies
+        working-directory: upstream/frontend
+        run: npm ci
+      - name: Build original frontend
+        working-directory: upstream/frontend
+        run: npm run build:tauri
+      - name: Build Android ARM64 APK
+        working-directory: upstream/android
+        run: ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
+      - name: Verify package, app label, architecture and signature
+        run: |
+          APK=$(find upstream/android/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | head -1)
+          test -n "$APK"
+          cp "$APK" output/MehirAI-1.0.12-arm64.apk
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs output/MehirAI-1.0.12-arm64.apk | tee output/SIGNATURE.txt
+          "$BUILD_TOOLS/aapt" dump badging output/MehirAI-1.0.12-arm64.apk | tee output/APK-INFO.txt
+          grep -F "package: name='com.lodoskent.mehirai'" output/APK-INFO.txt
+          grep -F "application-label:'Mehir AI'" output/APK-INFO.txt
+          grep -F "arm64-v8a" output/APK-INFO.txt
+          unzip -tq output/MehirAI-1.0.12-arm64.apk
+          (cd output && sha256sum MehirAI-1.0.12-arm64.apk > SHA256SUMS.txt)
+      - name: Original native rule tests
+        working-directory: upstream/android/src-tauri/gen/android
+        run: |
+          chmod +x gradlew
+          ./gradlew tasks --all > /tmp/gradle-tasks
+          if grep -q '^testArm64DebugUnitTest ' /tmp/gradle-tasks; then
+            ./gradlew testArm64DebugUnitTest
+          else
+            ./gradlew testDebugUnitTest
+          fi
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: MehirAI-original-android-arm64
+          path: output/
+          if-no-files-found: error
